@@ -13,6 +13,13 @@ target_sources(${PROJECT_NAME} PRIVATE
 	src/main.cpp
 )
 
+# CORE
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+	scope_guard
+)
+
+
 # PLATFORM
 
 target_sources(${PROJECT_NAME} PRIVATE
@@ -23,7 +30,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	SDL3::SDL3
 )
 
-# VOLK
+# GPU
+
+target_sources(${PROJECT_NAME} PRIVATE
+	src/gpu.cpp
+	src/surface.cpp
+	
+)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	volk::volk_headers

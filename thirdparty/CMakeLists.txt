@@ -1,3 +1,7 @@
+# scope_guard
+
+add_subdirectory(scope_guard)
+
 # SDL
 
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
@@ -10,7 +14,5 @@ add_subdirectory(SDL)
 # Volk
 
 set(VOLK_INSTALL OFF CACHE BOOL "" FORCE)
-set(VOLK_NAMESPACE ON CACHE BOOL "" FORCE)
-set(VOLK_HEADERS_ONLY ON CACHE BOOL "" FORCE)
 
 add_subdirectory(volk)
