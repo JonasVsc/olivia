@@ -5,49 +5,59 @@
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_video.h>
+#include <SDL3/SDL_vulkan.h>
+
+#include <scope_guard.hpp>
+
+namespace olivia
+{
+	struct Window_T
+	{
+		SDL_Window* handle = nullptr;
+		bool close = false;
+	};
+
+	struct Platform_T
+	{
+		Window main_window{};
+	};
+
+} // namespace olivia
 
 namespace olivia::platform
 {
-	struct Platform_T
+	Result init(Platform* platform)
 	{
-		bool running = false;
-		SDL_Window* window = nullptr;
-	};
+		if (!platform)
+			return Error;
 
-	static Platform_T platform{};
+		auto plat = static_cast<Platform>(calloc(1, sizeof(*platform)));
 
-	Result init(const char* title, uint32_t width, uint32_t height)
-	{
+		if (!plat)
+			return Error;
+
+		auto sg_plat = sg::make_scope_guard([plat]() noexcept { free(plat); });
+
 #ifdef linux
 		if (!SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"))
-			return eError;
+			return Error;
 #endif
 
 		if (!SDL_Init(SDL_INIT_VIDEO))
-			return eError;
+			return Error;
 
-		SDL_Window* window =
-			SDL_CreateWindow(title, static_cast<int>(width),
-							 static_cast<int>(height), SDL_WINDOW_VULKAN);
+		*platform = plat;
 
-		if(!window)
-			return eError;
-
-		platform.window = window;
-		platform.running = true;
-
-		return eSuccess;
+		sg_plat.dismiss();
+		return Success;
 	}
 
-	void quit()
+	void quit(Platform platform)
 	{
-		if(platform.window)
-			SDL_DestroyWindow(platform.window);
-		
 		SDL_Quit();
 	}
 
-	void poll_events()
+	void poll_events(Platform platform)
 	{
 		SDL_Event event;
 
@@ -56,7 +66,8 @@ namespace olivia::platform
 			switch (event.type)
 			{
 			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-				platform.running = false;
+				if (platform->main_window)
+					platform->main_window->close = true;
 				break;
 			default:
 				break;
@@ -64,9 +75,49 @@ namespace olivia::platform
 		}
 	}
 
-    bool is_running()
+	Result create_window(Platform platform, const WindowCreateInfo& create_info, Window* window)
 	{
-		return platform.running;
+		if (!platform || !window || create_info.width <= 0 || create_info.height <= 0 || !create_info.title)
+			return Error;
+
+		auto win = static_cast<Window>(calloc(1, sizeof(*window)));
+
+		if (!win)
+			return Error;
+
+		auto sg_win = sg::make_scope_guard([win]() { free(win); });
+
+		SDL_Window* win_handle = SDL_CreateWindow(create_info.title, create_info.width, create_info.height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+
+		if (!win_handle)
+			return Error;
+
+		win->handle = win_handle;
+		win->close = false;
+
+		*window = win;
+		platform->main_window = win;
+
+		sg_win.dismiss();
+		return Success;
+	}
+
+	void destroy_window(Platform platform, Window window)
+	{
+		if (!window)
+			return;
+
+		SDL_DestroyWindow(window->handle);
+	}
+
+	bool platform::window_should_close(Window window)
+	{
+		return window->close;
+	}
+
+	void* platform::window_get_handle(Window window)
+	{
+		return window->handle;
 	}
 
 } // namespace olivia::platform

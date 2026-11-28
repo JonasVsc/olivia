@@ -6,8 +6,8 @@ namespace olivia
 {
     enum Result : uint8_t
     {
-        eSuccess = 0,
-        eError
+        Success = 0,
+        Error
     };
     
 } // namespace olivia
