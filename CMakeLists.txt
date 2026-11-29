@@ -9,6 +9,10 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 	CXX_STANDARD 20
 )
 
+target_include_directories(${PROJECT_NAME} PRIVATE
+	src
+)
+
 target_sources(${PROJECT_NAME} PRIVATE
 	src/main.cpp
 )
@@ -23,7 +27,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 # PLATFORM
 
 target_sources(${PROJECT_NAME} PRIVATE
-	src/platform.cpp
+	src/platform/init.cpp
+	src/platform/window.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -33,8 +38,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 # GPU
 
 target_sources(${PROJECT_NAME} PRIVATE
-	src/gpu.cpp
-	src/surface.cpp
+	"src/gpu/instance.cpp"
+	"src/gpu/surface.cpp"
 	
 )
 
