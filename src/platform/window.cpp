@@ -13,8 +13,8 @@ namespace olivia::platform
 {
 	struct Window_T
 	{
-		SDL_Window* handle = nullptr;
-		bool close = false;
+		SDL_Window* handle;
+		bool close;
 	};
 
 } // namespace olivia::platform

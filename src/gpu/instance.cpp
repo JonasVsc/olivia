@@ -11,7 +11,7 @@ namespace olivia::gpu
 {
 	struct Instance_T
 	{
-		VkInstance handle{};
+		VkInstance handle;
 	};
 
 } // namespace olivia::gpu

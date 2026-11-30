@@ -7,7 +7,7 @@ namespace olivia::platform
 {
 	struct Platform_T
 	{
-		bool initialized = false;
+		bool initialized;
 	};
 
 	static Platform_T s_platform{};
