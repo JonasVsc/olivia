@@ -31,4 +31,6 @@ namespace olivia::gpu::surface
 
 	void destroy(Surface surface);
 
+	void* get_handle(Surface surface);
+
 } // namespace olivia::gpu::surface
