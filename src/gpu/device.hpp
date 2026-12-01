@@ -8,6 +8,13 @@ namespace olivia
 
 } // namespace olivia
 
+namespace olivia::platform
+{
+	struct Window_T;
+	using Window = Window_T*;
+
+} // namespace olivia::platform
+
 namespace olivia::gpu
 {
 	struct Instance_T;
@@ -16,6 +23,12 @@ namespace olivia::gpu
 	struct Surface_T;
 	using Surface = Surface_T*;
 
+	struct DeviceCreateInfo
+	{
+		bool check_presentation;
+		platform::Window window;
+	};
+
 	struct Device_T;
 	using Device = Device_T*;
 
@@ -23,7 +36,7 @@ namespace olivia::gpu
 
 namespace olivia::gpu::device
 {
-	Result create(Instance instance, Surface surface, Device* device);
+	Result create(Instance instance, const DeviceCreateInfo& create_info, Device* device);
 
 	void destroy(Device device);
 

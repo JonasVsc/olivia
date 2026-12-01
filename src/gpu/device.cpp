@@ -56,16 +56,25 @@ namespace olivia::gpu::device
 			{
 				auto qfp = qfp_array[i];
 
-				VkBool32 surf_support = VK_FALSE;
-				vkGetPhysicalDeviceSurfaceSupportKHR(physical_device->handle, i, surface, &surf_support);
+				if (!(qfp.queueFlags & VK_QUEUE_GRAPHICS_BIT))
+					continue;
 
-				if ((qfp.queueFlags & VK_QUEUE_GRAPHICS_BIT) && surf_support)
+				if (surface)
 				{
-					qf_idx.graphics = i;
+					VkBool32 supported = VK_FALSE;
+
+					if (vkGetPhysicalDeviceSurfaceSupportKHR(physical_device->handle, i, surface, &supported) != VK_SUCCESS)
+						continue;
+
+					if (!supported)
+						continue;
+
 					qf_idx.present = i;
-					found = true;
-					break;
 				}
+
+				qf_idx.graphics = i;
+				found = true;
+				break;
 			}
 
 			if (!found)
@@ -75,7 +84,7 @@ namespace olivia::gpu::device
 			return Success;
 		}
 
-		uint32_t physical_device_check_requirements(VkSurfaceKHR surface, PhysicalDevice* physical_device)
+		uint32_t physical_device_check_requirements(PhysicalDevice* physical_device)
 		{
 			VkPhysicalDeviceProperties properties;
 			vkGetPhysicalDeviceProperties(physical_device->handle, &properties);
@@ -130,7 +139,7 @@ namespace olivia::gpu::device
 			{
 				PhysicalDevice pd = {.handle = pds[i], .qf_indices = {}};
 
-				auto score = physical_device_check_requirements(surface, &pd);
+				auto score = physical_device_check_requirements(&pd);
 				if (score == 0)
 					continue;
 
@@ -181,9 +190,12 @@ namespace olivia::gpu::device
 
 	} // namespace
 
-	Result create(Instance instance, Surface surface, Device* device)
+	Result create(Instance instance, const DeviceCreateInfo& create_info, Device* device)
 	{
-		if (!instance || !surface || !device)
+		if (!instance || !device)
+			return Error;
+
+		if (create_info.check_presentation && !create_info.window)
 			return Error;
 
 		auto dvc = static_cast<Device>(calloc(1, sizeof(Device_T)));
@@ -194,11 +206,22 @@ namespace olivia::gpu::device
 		auto sg_alloc = sg::make_scope_guard([dvc]() noexcept { free(dvc); });
 
 		auto inst_handle = static_cast<VkInstance>(instance::get_handle(instance));
-		auto surf_handle = static_cast<VkSurfaceKHR>(surface::get_handle(surface));
+
+		Surface surface = nullptr;
+		if (create_info.check_presentation)
+		{
+			auto surf_ret = surface::create(create_info.window, instance, &surface);
+			if (surf_ret != Success)
+				return Error;
+		}
+
+		auto surf_handle = surface ? static_cast<VkSurfaceKHR>(surface::get_handle(surface)) : nullptr;
 
 		auto phys_ret = select_physical_device(inst_handle, surf_handle, &dvc->physical_device);
 		if (phys_ret != Success)
 			return phys_ret;
+
+		surface::destroy(surface);
 
 		auto dvc_ret = create_logical_device(dvc);
 		if (dvc_ret != Success)

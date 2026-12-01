@@ -47,3 +47,10 @@ target_sources(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	volk::volk_headers
 )
+
+# GRAPHICS
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/graphics/renderer.cpp"
+	
+)

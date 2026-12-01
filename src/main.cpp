@@ -23,14 +23,10 @@ int main()
 		return inst_ret;
 	auto sg_inst = sg::make_scope_guard([instance]() noexcept { olivia::gpu::instance::destroy(instance); });
 
-	olivia::gpu::Surface surface{nullptr};
-	auto surf_ret = olivia::gpu::surface::create(window, instance, &surface);
-	if (surf_ret != olivia::Success)
-		return surf_ret;
-	auto sg_surf = sg::make_scope_guard([surface]() noexcept { olivia::gpu::surface::destroy(surface); });
+	olivia::gpu::DeviceCreateInfo device_ci = {.check_presentation = false, .window = nullptr};
 
 	olivia::gpu::Device device{nullptr};
-	auto dvc_ret = olivia::gpu::device::create(instance, surface, &device);
+	auto dvc_ret = olivia::gpu::device::create(instance, device_ci, &device);
 	if (dvc_ret != olivia::Success)
 		return dvc_ret;
 	auto sg_dvc = sg::make_scope_guard([device]() noexcept { olivia::gpu::device::destroy(device); });
