@@ -46,7 +46,8 @@ namespace olivia::gpu::device
 			if (!qfp_array)
 				return Error;
 
-			sg::make_scope_guard([qfp_array]() noexcept { free(qfp_array); });
+			auto sg_qfp = sg::make_scope_guard([qfp_array]() noexcept { free(qfp_array); });
+			vkGetPhysicalDeviceQueueFamilyProperties(physical_device->handle, &qfp_count, qfp_array);
 
 			bool found = false;
 			QueueFamilyIndices qf_idx{};
@@ -116,12 +117,13 @@ namespace olivia::gpu::device
 			if (!pds)
 				return Error;
 
-			sg::make_scope_guard([pds]() noexcept { free(pds); });
+			auto sg_pds = sg::make_scope_guard([pds]() noexcept { free(pds); });
 
 			if (vkEnumeratePhysicalDevices(instance, &pd_count, pds) != VK_SUCCESS)
 				return Error;
 
 			bool selected = false;
+			uint32_t best_score = 0;
 			PhysicalDevice selected_pd{};
 
 			for (uint32_t i = 0; i < pd_count; i++)
@@ -135,12 +137,15 @@ namespace olivia::gpu::device
 				if (physical_device_get_required_family_properties(surface, &pd) != Success)
 					continue;
 
-				selected = true;
-				selected_pd = pd;
-				break;
+				if (score > best_score)
+				{
+					best_score = score;
+					selected_pd = pd;
+					continue;
+				}
 			}
 
-			if (!selected)
+			if (best_score == 0)
 				return Error;
 
 			*physical_device = selected_pd;
@@ -195,7 +200,9 @@ namespace olivia::gpu::device
 		if (phys_ret != Success)
 			return phys_ret;
 
-		create_logical_device(dvc);
+		auto dvc_ret = create_logical_device(dvc);
+		if (dvc_ret != Success)
+			return dvc_ret;
 
 		*device = dvc;
 
