@@ -29,7 +29,7 @@ namespace olivia::platform::window
 		if (!platform::init())
 			return Error;
 
-		auto win = static_cast<Window>(calloc(1, sizeof(*window)));
+		auto win = static_cast<Window>(calloc(1, sizeof(Window_T)));
 
 		if (!win)
 			return Error;

@@ -5,8 +5,8 @@
 
 #include "core/types.hpp"
 
+#include <volk.h>
 #include <scope_guard.hpp>
-#include <volk/volk.h>
 #include <stdlib.h>
 
 namespace olivia::gpu
