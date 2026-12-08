@@ -46,6 +46,8 @@ namespace olivia::platform::window
 
 		*window = win;
 
+		platform::notify_window_create();
+
 		sg_win.dismiss();
 		return Success;
 	}
@@ -57,7 +59,9 @@ namespace olivia::platform::window
 
 		SDL_DestroyWindow(window->handle);
 
-		platform::quit();
+		platform::notify_window_destroy();
+
+		free(window);
 	}
 
 	void poll_events(Window window)
@@ -88,6 +92,11 @@ namespace olivia::platform::window
 	void* get_handle(Window window)
 	{
 		return window->handle;
+	}
+
+	bool get_size(Window window, int32_t* width, int32_t* height)
+	{
+		return SDL_GetWindowSizeInPixels(window->handle, width, height);
 	}
 
 } // namespace olivia::platform::window

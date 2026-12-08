@@ -27,4 +27,8 @@ namespace olivia::gpu::device
 
 	void destroy(Device device);
 
+	void* get_handle(Device device);
+
+	void* get_physical_handle(Device device);
+
 } // namespace olivia::gpu::device

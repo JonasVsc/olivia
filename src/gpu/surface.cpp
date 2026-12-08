@@ -50,9 +50,11 @@ namespace olivia::gpu::surface
 			return;
 
 		SDL_Vulkan_DestroySurface(surface->instance, surface->handle, nullptr);
+
+		free(surface);
 	}
 
-	void* surface::get_handle(Surface surface)
+	void* get_handle(Surface surface)
 	{
 		return surface->handle;
 	}

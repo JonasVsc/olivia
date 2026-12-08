@@ -8,6 +8,8 @@ namespace olivia::platform
 	struct Platform_T
 	{
 		bool initialized;
+
+		uint32_t window_count;
 	};
 
 	static Platform_T s_platform{};
@@ -41,6 +43,19 @@ namespace olivia::platform
 	void quit()
 	{
 		SDL_Quit();
+		s_platform.initialized = false;
+	}
+
+	void notify_window_create()
+	{
+		s_platform.window_count++;
+	}
+
+	void notify_window_destroy()
+	{
+		s_platform.window_count--;
+		if (s_platform.window_count == 0)
+			quit();
 	}
 
 } // namespace olivia::platform

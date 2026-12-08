@@ -4,6 +4,8 @@
 #include "gpu/surface.hpp"
 #include "gpu/device.hpp"
 
+#include "graphics/renderer.hpp"
+
 #include "core/types.hpp"
 
 #include <scope_guard.hpp>
@@ -34,6 +36,14 @@ int main()
 	if (dvc_ret != olivia::Success)
 		return dvc_ret;
 	auto sg_dvc = sg::make_scope_guard([device]() noexcept { olivia::gpu::device::destroy(device); });
+
+	olivia::graphics::RendererCreateInfo render_ci = {.window = window, .surface = surface, .vsync = true};
+
+	olivia::graphics::Renderer renderer{nullptr};
+	auto rndr_ret = olivia::graphics::renderer::create(device, render_ci, &renderer);
+	if (rndr_ret != olivia::Success)
+		return rndr_ret;
+	auto sg_rndr = sg::make_scope_guard([renderer]() noexcept { olivia::graphics::renderer::destroy(renderer); });
 
 	for (;;)
 	{

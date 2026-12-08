@@ -41,9 +41,16 @@ target_sources(${PROJECT_NAME} PRIVATE
 	"src/gpu/instance.cpp"
 	"src/gpu/surface.cpp"
 	"src/gpu/device.cpp"
+	"src/gpu/swapchain.cpp"
 	
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	volk::volk_headers
+)
+
+# GRAPHICS
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/graphics/renderer.cpp"
 )

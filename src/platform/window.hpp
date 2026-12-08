@@ -34,4 +34,6 @@ namespace olivia::platform::window
 
 	void* get_handle(Window window);
 
+	bool get_size(Window window, int32_t* width, int32_t* height);
+
 } // namespace olivia::platform::window

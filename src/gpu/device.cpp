@@ -178,7 +178,7 @@ namespace olivia::gpu::device
 
 			return Success;
 		}
-
+		\
 	} // namespace
 
 	Result create(Instance instance, Surface surface, Device* device)
@@ -212,7 +212,22 @@ namespace olivia::gpu::device
 
 	void destroy(Device device)
 	{
+		if (!device)
+			return;
+
 		vkDestroyDevice(device->handle, nullptr);
+
+		free(device);
+	}
+
+	void* get_handle(Device device)
+	{
+		return device->handle;
+	}
+
+	void* get_physical_handle(Device device)
+	{
+		return device->physical_device.handle;
 	}
 
 } // namespace olivia::gpu::device
