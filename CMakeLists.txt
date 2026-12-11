@@ -13,44 +13,41 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 	src
 )
 
-target_sources(${PROJECT_NAME} PRIVATE
-	src/main.cpp
+target_link_libraries(${PROJECT_NAME} PRIVATE
+	scope_guard
+	SDL3::SDL3 
+	volk::volk_headers 
 )
 
 # CORE
 
-target_link_libraries(${PROJECT_NAME} PRIVATE
-	scope_guard
-)
-
-
 # PLATFORM
 
 target_sources(${PROJECT_NAME} PRIVATE
-	src/platform/init.cpp
-	src/platform/window.cpp
-)
-
-target_link_libraries(${PROJECT_NAME} PRIVATE
-	SDL3::SDL3
+	"src/platform/init.cpp"
+	"src/platform/events.cpp"
+	"src/platform/accessors.cpp"
 )
 
 # GPU
 
 target_sources(${PROJECT_NAME} PRIVATE
-	"src/gpu/instance.cpp"
-	"src/gpu/surface.cpp"
-	"src/gpu/device.cpp"
+	"src/gpu/init.cpp"
 	"src/gpu/swapchain.cpp"
-	
-)
-
-target_link_libraries(${PROJECT_NAME} PRIVATE
-	volk::volk_headers
 )
 
 # GRAPHICS
 
 target_sources(${PROJECT_NAME} PRIVATE
-	"src/graphics/renderer.cpp"
+	"src/graphics/init.cpp"
+	
 )
+
+# MAIN
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/main.cpp"
+)
+
+
+

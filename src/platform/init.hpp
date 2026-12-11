@@ -1,12 +1,15 @@
 #pragma once
 
+#include "core/types.hpp"
+
 namespace olivia::platform
 {
-	bool init();
+	Result init(const char* title, int width, int height);
 
-	void quit();
+	bool should_quit();
 
-	void notify_window_create();
-	void notify_window_destroy();
+	void destroy();
+
+	void* get_window();
 
 } // namespace olivia::platform

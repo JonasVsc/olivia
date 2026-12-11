@@ -1,61 +1,37 @@
 #include "init.hpp"
+#include "context.hpp"
 
-#include <SDL3/SDL_hints.h>
+#include "core/log.hpp"
+
 #include <SDL3/SDL_init.h>
 
 namespace olivia::platform
 {
-	struct Platform_T
+	Context g_context{};
+
+	Result init(const char* title, int width, int height)
 	{
-		bool initialized;
+		if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
+			return Error;
 
-		uint32_t window_count;
-	};
+		g_context.window = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN);
 
-	static Platform_T s_platform{};
+		if (!g_context.window)
+			return Error;
 
-	namespace
-	{
-		bool is_initialized()
-		{
-			return s_platform.initialized;
-		}
-
-	} // namespace
-
-	bool init()
-	{
-		if (platform::is_initialized())
-			return true;
-
-#ifdef linux
-		if (!SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"))
-			return false;
-#endif
-
-		if (!SDL_Init(SDL_INIT_VIDEO))
-			return false;
-
-		s_platform.initialized = true;
-		return true;
+		log(LogLevel::Trace, "Platform init");
+		return Success;
 	}
 
-	void quit()
+	bool should_quit()
 	{
+		return g_context.quit;
+	}
+
+	void destroy()
+	{
+		log(LogLevel::Trace, "Platform destroy");
 		SDL_Quit();
-		s_platform.initialized = false;
-	}
-
-	void notify_window_create()
-	{
-		s_platform.window_count++;
-	}
-
-	void notify_window_destroy()
-	{
-		s_platform.window_count--;
-		if (s_platform.window_count == 0)
-			quit();
 	}
 
 } // namespace olivia::platform
