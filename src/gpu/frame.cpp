@@ -1,10 +1,39 @@
 #include "frame.hpp"
 #include "context.hpp"
 
+#include "core/guard.hpp"
 #include "core/log.hpp"
 
 namespace olivia::gpu
 {
+	namespace
+	{
+		Result acquire_next_image()
+		{
+			Context& ctx = g_context;
+			if (ctx.swapchain_dirty)
+				guard(recreate_swapchain());
+
+			const auto result = vkAcquireNextImageKHR(ctx.device, ctx.swapchain.handle, UINT64_MAX, ctx.frames[ctx.frame_index].image_semaphore, VK_NULL_HANDLE,
+													  &ctx.image_index);
+			if (result == VK_ERROR_OUT_OF_DATE_KHR)
+			{
+				ctx.swapchain_dirty = true;
+				return SkipFrame;
+			}
+
+			// A suboptimal acquisition still signals the semaphore. Submit this frame before rebuilding.
+			if (result == VK_SUBOPTIMAL_KHR)
+				ctx.swapchain_dirty = true;
+			else if (result != VK_SUCCESS)
+				return Error;
+
+			return Success;
+		}
+
+
+	} // namespace
+
 	Result begin_frame()
 	{
 		Context& ctx = g_context;
@@ -12,8 +41,9 @@ namespace olivia::gpu
 		if (vkWaitForFences(ctx.device, 1, &ctx.frames[ctx.frame_index].in_flight_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
 			return Error;
 
-		auto acquire_res =
-			vkAcquireNextImageKHR(ctx.device, ctx.swapchain.handle, UINT64_MAX, ctx.frames[ctx.frame_index].image_semaphore, VK_NULL_HANDLE, &ctx.image_index);
+		const auto acquire_res = acquire_next_image();
+		if (acquire_res != Success)
+			return acquire_res;
 
 		if (vkResetFences(ctx.device, 1, &ctx.frames[ctx.frame_index].in_flight_fence) != VK_SUCCESS)
 			return Error;
@@ -81,17 +111,17 @@ namespace olivia::gpu
 
 		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
 		{
-			log(LogLevel::Error, "reacreate swapchain not implemented");
-			// recreate_swapchain();
+			ctx.swapchain_dirty = true;
 		}
 		else if (result != VK_SUCCESS)
 		{
 			log(LogLevel::Fatal, "Failed to present swapchain image");
+			return Error;
 		}
 
 		ctx.frame_index = (ctx.frame_index + 1) % MAX_FRAMES_IN_FLIGHT;
 
-		return Success;
+		return ctx.swapchain_dirty ? SkipFrame : Success;
 	}
 
 } // namespace olivia::gpu

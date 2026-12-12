@@ -25,7 +25,19 @@ int main()
 			continue;
 		}
 
-		guard(olivia::graphics::render());
+		const auto begin = olivia::gpu::begin_frame();
+
+		if (begin == olivia::SkipFrame)
+			continue;
+
+		guard(begin);
+
+		const auto end = olivia::gpu::end_frame();
+
+		if (end == olivia::SkipFrame)
+			continue;
+
+		guard(end);
 	}
 
 	return 0;

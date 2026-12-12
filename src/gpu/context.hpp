@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/types.hpp"
+
 #include <volk.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -52,8 +54,12 @@ namespace olivia::gpu
 
 		uint32_t frame_index;
 		uint32_t image_index;
+
+		bool swapchain_dirty;
 	};
 
 	extern Context g_context;
+
+	Result recreate_swapchain();
 
 } // namespace olivia::gpu

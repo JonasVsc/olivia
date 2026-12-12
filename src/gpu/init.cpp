@@ -253,7 +253,7 @@ namespace olivia::gpu
 			if (capabilities.currentExtent.width != UINT32_MAX)
 			{
 				extent = capabilities.currentExtent;
-				return Success;
+				return extent.width && extent.height ? Success : SkipFrame;
 			}
 
 			int32_t width = 0;
@@ -261,6 +261,9 @@ namespace olivia::gpu
 
 			if (!platform::get_size(width, height))
 				return Error;
+
+			if (width <= 0 || height <= 0)
+				return SkipFrame;
 
 			VkExtent2D actual_extent = {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
 
@@ -283,76 +286,96 @@ namespace olivia::gpu
 			return image_count;
 		}
 
+		void destroy_swapchain(Swapchain& swapchain)
+		{
+			for (uint32_t i = 0; i < swapchain.size; i++)
+			{
+				if (swapchain.semaphores)
+					vkDestroySemaphore(g_context.device, swapchain.semaphores[i], nullptr);
+				if (swapchain.views)
+					vkDestroyImageView(g_context.device, swapchain.views[i], nullptr);
+			}
+
+			free(swapchain.semaphores);
+			free(swapchain.views);
+			free(swapchain.images);
+
+			vkDestroySwapchainKHR(g_context.device, swapchain.handle, nullptr);
+
+			swapchain = {};
+		}
+
 		Result create_swapchain()
 		{
 			Context& ctx = g_context;
+			
+			Swapchain sc{};
+
+			defer_named(sc_fail, destroy_swapchain(sc));
 
 			VkSurfaceCapabilitiesKHR capabilities = {0};
 			if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical_device, ctx.surface, &capabilities) != VK_SUCCESS)
 				return Error;
 
-			guard(choose_surface_extent(capabilities, ctx.swapchain.extent));
+			guard(choose_surface_extent(capabilities, sc.extent));
 
-			guard(choose_surface_format(ctx.swapchain.format));
+			guard(choose_surface_format(sc.format));
 
-			guard(choose_swapchain_present_mode(ctx.swapchain.present_mode));
+			guard(choose_swapchain_present_mode(sc.present_mode));
 
 			uint32_t image_count = choose_swapchain_image_count(capabilities);
 
 			VkSwapchainCreateInfoKHR swapchain_ci = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
 													 .surface = ctx.surface,
 													 .minImageCount = image_count,
-													 .imageFormat = ctx.swapchain.format.format,
-													 .imageColorSpace = ctx.swapchain.format.colorSpace,
-													 .imageExtent = ctx.swapchain.extent,
+													 .imageFormat = sc.format.format,
+													 .imageColorSpace = sc.format.colorSpace,
+													 .imageExtent = sc.extent,
 													 .imageArrayLayers = 1,
 													 .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
 													 .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
 													 .preTransform = capabilities.currentTransform,
 													 .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
-													 .presentMode = ctx.swapchain.present_mode,
+													 .presentMode = sc.present_mode,
 													 .clipped = VK_TRUE,
-													 .oldSwapchain = VK_NULL_HANDLE};
+													 .oldSwapchain = ctx.swapchain.handle};
 
-			VkSwapchainKHR swapchain;
-			if (vkCreateSwapchainKHR(ctx.device, &swapchain_ci, nullptr, &swapchain) != VK_SUCCESS)
+			if (vkCreateSwapchainKHR(ctx.device, &swapchain_ci, nullptr, &sc.handle) != VK_SUCCESS)
 				return Error;
 
-			ctx.swapchain.handle = swapchain;
-
-			if (vkGetSwapchainImagesKHR(ctx.device, swapchain, &image_count, nullptr) != VK_SUCCESS)
+			if (vkGetSwapchainImagesKHR(ctx.device, sc.handle, &image_count, nullptr) != VK_SUCCESS)
 				return Error;
 
-			ctx.swapchain.images = static_cast<VkImage*>(calloc(image_count, sizeof(VkImage)));
-			if (!ctx.swapchain.images)
+			sc.images = static_cast<VkImage*>(calloc(image_count, sizeof(VkImage)));
+			if (!sc.images)
 				return Error;
 
-			if (vkGetSwapchainImagesKHR(ctx.device, swapchain, &image_count, ctx.swapchain.images) != VK_SUCCESS)
+			if (vkGetSwapchainImagesKHR(ctx.device, sc.handle, &image_count, sc.images) != VK_SUCCESS)
 				return Error;
 
-			ctx.swapchain.size = image_count;
-			ctx.swapchain.views = static_cast<VkImageView*>(calloc(ctx.swapchain.size, sizeof(VkImageView)));
-			if (!ctx.swapchain.views)
+			sc.size = image_count;
+			sc.views = static_cast<VkImageView*>(calloc(sc.size, sizeof(VkImageView)));
+			if (!sc.views)
 				return Error;
 
-			ctx.swapchain.semaphores = static_cast<VkSemaphore*>(calloc(ctx.swapchain.size, sizeof(VkSemaphore)));
-			if (!ctx.swapchain.semaphores)
+			sc.semaphores = static_cast<VkSemaphore*>(calloc(sc.size, sizeof(VkSemaphore)));
+			if (!sc.semaphores)
 				return Error;
 
-			for (uint32_t i = 0; i < ctx.swapchain.size; i++)
+			for (uint32_t i = 0; i < sc.size; i++)
 			{
 				VkImageViewCreateInfo view_ci = {
 					.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-					.image = ctx.swapchain.images[i],
+					.image = sc.images[i],
 					.viewType = VK_IMAGE_VIEW_TYPE_2D,
-					.format = ctx.swapchain.format.format,
+					.format = sc.format.format,
 					.components = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY},
 					.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1}};
 
 				VkImageView view;
 				if (vkCreateImageView(ctx.device, &view_ci, nullptr, &view) != VK_SUCCESS)
 					return Error;
-				ctx.swapchain.views[i] = view;
+				sc.views[i] = view;
 
 				VkSemaphoreCreateInfo semaphore_ci = {
 					.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
@@ -361,9 +384,15 @@ namespace olivia::gpu
 				VkSemaphore semaphore;
 				if (vkCreateSemaphore(ctx.device, &semaphore_ci, nullptr, &semaphore) != VK_SUCCESS)
 					return Error;
-				ctx.swapchain.semaphores[i] = semaphore;
+				sc.semaphores[i] = semaphore;
 			}
 
+			sc_fail.dismiss();
+
+			destroy_swapchain(ctx.swapchain);
+
+			ctx.swapchain = sc;
+			ctx.swapchain_dirty = false;
 			return Success;
 		}
 
@@ -432,7 +461,10 @@ namespace olivia::gpu
 
 		guard(select_physical_device());
 		guard(create_device());
-		guard(create_swapchain());
+		const auto swapchain_result = create_swapchain();
+		if (swapchain_result == Error)
+			return Error;
+		g_context.swapchain_dirty = swapchain_result == SkipFrame;
 		guard(create_frames());
 
 		log(LogLevel::Trace, "GPU init");
@@ -455,18 +487,7 @@ namespace olivia::gpu
 				vkDestroyCommandPool(ctx.device, frame.pool, nullptr);
 			}
 
-			for (uint32_t i = 0; i < ctx.swapchain.size; i++)
-			{
-				if (ctx.swapchain.semaphores)
-					vkDestroySemaphore(ctx.device, ctx.swapchain.semaphores[i], nullptr);
-				if (ctx.swapchain.views)
-					vkDestroyImageView(ctx.device, ctx.swapchain.views[i], nullptr);
-			}
-
-			free(ctx.swapchain.semaphores);
-			free(ctx.swapchain.views);
-			free(ctx.swapchain.images);
-			vkDestroySwapchainKHR(ctx.device, ctx.swapchain.handle, nullptr);
+			destroy_swapchain(ctx.swapchain);
 			vkDestroyDevice(ctx.device, nullptr);
 		}
 
@@ -478,6 +499,14 @@ namespace olivia::gpu
 		volkFinalize();
 		ctx = {};
 		log(LogLevel::Trace, "GPU destroy");
+	}
+
+	Result recreate_swapchain()
+	{
+		if (vkDeviceWaitIdle(g_context.device) != VK_SUCCESS)
+			return Error;
+
+		return create_swapchain();
 	}
 
 } // namespace olivia::gpu

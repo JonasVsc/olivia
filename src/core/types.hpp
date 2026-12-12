@@ -8,6 +8,7 @@ namespace olivia
 	enum Result : uint8_t
 	{
 		Success = 0,
-		Error
+		Error = 1,
+		SkipFrame = 2
 	};
 }

@@ -14,7 +14,7 @@ namespace olivia::platform
 		if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
 			return Error;
 
-		g_context.window = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN);
+		g_context.window = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
 
 		if (!g_context.window)
 			return Error;
