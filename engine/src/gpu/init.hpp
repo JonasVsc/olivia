@@ -8,4 +8,6 @@ namespace olivia::gpu
 
 	void destroy();
 
+	void wait();
+
 } // namespace olivia::gpu

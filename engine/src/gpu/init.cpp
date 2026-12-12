@@ -501,6 +501,11 @@ namespace olivia::gpu
 		log(LogLevel::Trace, "GPU destroy");
 	}
 
+	void wait()
+	{
+		vkDeviceWaitIdle(g_context.device);
+	}
+
 	Result recreate_swapchain()
 	{
 		if (vkDeviceWaitIdle(g_context.device) != VK_SUCCESS)
