@@ -10,12 +10,6 @@ namespace olivia::graphics
 {
 	Result render()
 	{
-		guard(gpu::begin_frame());
-
-
-
-		guard(gpu::end_frame());
-
 		return Success;
 	}
 }

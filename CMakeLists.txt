@@ -47,6 +47,13 @@ target_sources(${PROJECT_NAME} PRIVATE
 	"src/graphics/render.cpp"
 )
 
+# ENGINE
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/engine/run.cpp"
+)
+
+
 # MAIN
 
 target_sources(${PROJECT_NAME} PRIVATE

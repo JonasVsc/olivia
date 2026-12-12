@@ -2,7 +2,8 @@
 
 namespace olivia::engine
 {
+	struct Context
+	{
 
-
-
-} // namespace olivia::engine
+	};
+}
