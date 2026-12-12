@@ -10,7 +10,7 @@ namespace olivia::engine
 {
 	Result run(const Application& app)
 	{
-		if (!app.init || !app.update || !app.render || !app.shutdown)
+		if (!app.init || !app.update || !app.shutdown)
 			return Error;
 
 		guard(olivia::platform::init("olivia", 800, 600));
@@ -53,8 +53,6 @@ namespace olivia::engine
 				continue;
 
 			guard(begin);
-
-			app.render(app.user_data);
 
 			const auto end = olivia::gpu::end_frame();
 

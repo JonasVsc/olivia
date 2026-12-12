@@ -10,7 +10,6 @@ namespace olivia
 
 		Result (*init)(void* user_data) = nullptr;
 		void (*update)(void* user_data, double delta_seconds) = nullptr;
-		void (*render)(void* user_data) = nullptr;
 		void (*shutdown)(void* user_data) = nullptr;
 	};
 

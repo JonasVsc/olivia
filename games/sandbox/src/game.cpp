@@ -10,11 +10,6 @@ void update(void* user_data, double delta_seconds)
 
 }
 
-void render(void* user_data)
-{
-
-}
-
 void shutdown(void* user_data)
 {
 
@@ -28,7 +23,6 @@ namespace olivia
 			.user_data = nullptr,
 			.init = init,
 			.update = update,
-			.render = render,
 			.shutdown = shutdown
 		};
 	}
