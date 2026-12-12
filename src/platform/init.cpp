@@ -23,11 +23,6 @@ namespace olivia::platform
 		return Success;
 	}
 
-	bool should_quit()
-	{
-		return g_context.quit;
-	}
-
 	void destroy()
 	{
 		log(LogLevel::Trace, "Platform destroy");

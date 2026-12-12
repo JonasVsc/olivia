@@ -22,4 +22,9 @@ namespace olivia::platform
 		}
 	}
 
+	void wait_event()
+	{
+		SDL_WaitEvent(nullptr);
+	}
+
 } // namespace olivia::platform

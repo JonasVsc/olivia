@@ -16,10 +16,14 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	scope_guard
 	SDL3::SDL3 
-	volk::volk_headers 
+	volk::volk_headers
 )
 
-# CORE
+# TIME
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/time/time.cpp"
+)
 
 # PLATFORM
 
@@ -33,14 +37,14 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 target_sources(${PROJECT_NAME} PRIVATE
 	"src/gpu/init.cpp"
-	"src/gpu/swapchain.cpp"
+	"src/gpu/frame.cpp"
 )
 
 # GRAPHICS
 
 target_sources(${PROJECT_NAME} PRIVATE
 	"src/graphics/init.cpp"
-	
+	"src/graphics/render.cpp"
 )
 
 # MAIN

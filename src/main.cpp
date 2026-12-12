@@ -11,6 +11,7 @@ int main()
 	guard(olivia::graphics::init());
 	defer(olivia::graphics::destroy());
 
+
 	for (;;)
 	{
 		olivia::platform::poll_events();
@@ -18,6 +19,13 @@ int main()
 		if (olivia::platform::should_quit())
 			break;
 
+		if (olivia::platform::is_minimized())
+		{
+			olivia::platform::wait_event();
+			continue;
+		}
+
+		guard(olivia::graphics::render());
 	}
 
 	return 0;
