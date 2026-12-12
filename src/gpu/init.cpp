@@ -43,9 +43,11 @@ namespace olivia::gpu
 
 #endif
 
-			if (vkCreateInstance(&instance_ci, nullptr, &g_context.instance) != VK_SUCCESS)
+			VkInstance instance;
+			if (vkCreateInstance(&instance_ci, nullptr, &instance) != VK_SUCCESS)
 				return Error;
 
+			g_context.instance = instance;
 			return Success;
 		}
 
@@ -80,7 +82,7 @@ namespace olivia::gpu
 			return score;
 		}
 
-		Result required_family_properties(VkSurfaceKHR surface, VkPhysicalDevice physical_device)
+		Result find_queue_families(VkSurfaceKHR surface, VkPhysicalDevice physical_device, QueueFamilyIndices& indices)
 		{
 			uint32_t qfp_count = 0;
 			vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &qfp_count, nullptr);
@@ -92,9 +94,6 @@ namespace olivia::gpu
 			auto sg_qfp = sg::make_scope_guard([qfp_array]() noexcept { free(qfp_array); });
 			vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &qfp_count, qfp_array);
 
-			bool found = false;
-			QueueFamilyIndices qf_idx{};
-
 			for (uint32_t i = 0; i < qfp_count; i++)
 			{
 				auto qfp = qfp_array[i];
@@ -105,19 +104,12 @@ namespace olivia::gpu
 
 				if ((qfp.queueFlags & VK_QUEUE_GRAPHICS_BIT) && (qfp.queueFlags & VK_QUEUE_COMPUTE_BIT) && surf_support)
 				{
-					qf_idx.graphics = i;
-					qf_idx.present = i;
-					qf_idx.compute = i;
-					found = true;
-					break;
+					indices = {.graphics = i, .present = i, .compute = i};
+					return Success;
 				}
 			}
 
-			if (!found)
-				return Error;
-
-			g_context.qf_indices = qf_idx;
-			return Success;
+			return Error;
 		}
 
 		Result select_physical_device()
@@ -134,33 +126,28 @@ namespace olivia::gpu
 			if (vkEnumeratePhysicalDevices(g_context.instance, &pd_count, pds) != VK_SUCCESS)
 				return Error;
 
-			bool selected = false;
 			uint32_t best_score = 0;
-			VkPhysicalDevice selected_pd = VK_NULL_HANDLE;
 
 			for (uint32_t i = 0; i < pd_count; i++)
 			{
 				VkPhysicalDevice pd = pds[i];
 
 				auto score = score_physical_device(pd);
-				if (score == 0)
+				if (score <= best_score)
 					continue;
 
-				if (required_family_properties(g_context.surface, pd) != Success)
+				QueueFamilyIndices indices;
+				if (find_queue_families(g_context.surface, pd, indices) != Success)
 					continue;
 
-				if (score > best_score)
-				{
-					best_score = score;
-					selected_pd = pd;
-					continue;
-				}
+				best_score = score;
+				g_context.physical_device = pd;
+				g_context.qf_indices = indices;
 			}
 
 			if (best_score == 0)
 				return Error;
 
-			g_context.physical_device = selected_pd;
 			return Success;
 		}
 
@@ -181,9 +168,11 @@ namespace olivia::gpu
 											.enabledExtensionCount = 1,
 											.ppEnabledExtensionNames = extensions};
 
-			if (vkCreateDevice(g_context.physical_device, &device_ci, nullptr, &g_context.device) != VK_SUCCESS)
+			VkDevice device;
+			if (vkCreateDevice(g_context.physical_device, &device_ci, nullptr, &device) != VK_SUCCESS)
 				return Error;
 
+			g_context.device = device;
 			vkGetDeviceQueue(g_context.device, g_context.qf_indices.graphics, 0, &g_context.graphics_queue);
 
 			return Success;
@@ -325,37 +314,31 @@ namespace olivia::gpu
 													 .clipped = VK_TRUE,
 													 .oldSwapchain = VK_NULL_HANDLE};
 
-			if (vkCreateSwapchainKHR(ctx.device, &swapchain_ci, nullptr, &ctx.swapchain.handle) != VK_SUCCESS)
+			VkSwapchainKHR swapchain;
+			if (vkCreateSwapchainKHR(ctx.device, &swapchain_ci, nullptr, &swapchain) != VK_SUCCESS)
 				return Error;
 
-			defer_named(swapchain_cleanup, vkDestroySwapchainKHR(ctx.device, ctx.swapchain.handle, nullptr));
+			ctx.swapchain.handle = swapchain;
 
-			if (vkGetSwapchainImagesKHR(ctx.device, ctx.swapchain.handle, &ctx.swapchain.size, nullptr) != VK_SUCCESS)
+			if (vkGetSwapchainImagesKHR(ctx.device, swapchain, &image_count, nullptr) != VK_SUCCESS)
 				return Error;
 
-			ctx.swapchain.images = static_cast<VkImage*>(calloc(ctx.swapchain.size, sizeof(VkImage)));
+			ctx.swapchain.images = static_cast<VkImage*>(calloc(image_count, sizeof(VkImage)));
 			if (!ctx.swapchain.images)
 				return Error;
 
-			defer_named(images_cleanup, free(ctx.swapchain.images));
-
-			if (vkGetSwapchainImagesKHR(ctx.device, ctx.swapchain.handle, &ctx.swapchain.size, ctx.swapchain.images) != VK_SUCCESS)
+			if (vkGetSwapchainImagesKHR(ctx.device, swapchain, &image_count, ctx.swapchain.images) != VK_SUCCESS)
 				return Error;
 
+			ctx.swapchain.size = image_count;
 			ctx.swapchain.views = static_cast<VkImageView*>(calloc(ctx.swapchain.size, sizeof(VkImageView)));
 			if (!ctx.swapchain.views)
 				return Error;
-
-			defer_named(views_cleanup, free(ctx.swapchain.views));
 
 			ctx.swapchain.semaphores = static_cast<VkSemaphore*>(calloc(ctx.swapchain.size, sizeof(VkSemaphore)));
 			if (!ctx.swapchain.semaphores)
 				return Error;
 
-			defer_named(semaphores_cleanup, free(ctx.swapchain.semaphores));
-
-			uint32_t view_count = 0;
-			uint32_t semaphore_count = 0;
 			for (uint32_t i = 0; i < ctx.swapchain.size; i++)
 			{
 				VkImageViewCreateInfo view_ci = {
@@ -366,33 +349,21 @@ namespace olivia::gpu
 					.components = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY},
 					.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1}};
 
-				if (vkCreateImageView(ctx.device, &view_ci, nullptr, &ctx.swapchain.views[i]) != VK_SUCCESS)
-					break;
+				VkImageView view;
+				if (vkCreateImageView(ctx.device, &view_ci, nullptr, &view) != VK_SUCCESS)
+					return Error;
+				ctx.swapchain.views[i] = view;
 
 				VkSemaphoreCreateInfo semaphore_ci = {
 					.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
 				};
 
-				if (vkCreateSemaphore(ctx.device, &semaphore_ci, nullptr, &ctx.swapchain.semaphores[i]) != VK_SUCCESS)
-					break;
-
-				view_count++;
-				semaphore_count++;
+				VkSemaphore semaphore;
+				if (vkCreateSemaphore(ctx.device, &semaphore_ci, nullptr, &semaphore) != VK_SUCCESS)
+					return Error;
+				ctx.swapchain.semaphores[i] = semaphore;
 			}
 
-			if (view_count != ctx.swapchain.size && semaphore_count != ctx.swapchain.size)
-			{
-				while (view_count > 0)
-					vkDestroyImageView(ctx.device, ctx.swapchain.views[view_count--], nullptr);
-
-				while (semaphore_count > 0)
-					vkDestroySemaphore(ctx.device, ctx.swapchain.semaphores[semaphore_count--], nullptr);
-			}
-
-			semaphores_cleanup.dismiss();
-			views_cleanup.dismiss();
-			images_cleanup.dismiss();
-			swapchain_cleanup.dismiss();
 			return Success;
 		}
 
@@ -400,17 +371,16 @@ namespace olivia::gpu
 		{
 			Context& ctx = g_context;
 
-			uint32_t frame_count = 0;
-			for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+			for (Frame& frame : ctx.frames)
 			{
-				Frame& frame = ctx.frames[i];
-
 				VkCommandPoolCreateInfo pool_ci = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
 												   .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
 												   .queueFamilyIndex = ctx.qf_indices.graphics};
 
-				if (vkCreateCommandPool(ctx.device, &pool_ci, nullptr, &frame.pool) != VK_SUCCESS)
+				VkCommandPool pool;
+				if (vkCreateCommandPool(ctx.device, &pool_ci, nullptr, &pool) != VK_SUCCESS)
 					return Error;
+				frame.pool = pool;
 
 				VkCommandBufferAllocateInfo command_ci = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 														  .commandPool = frame.pool,
@@ -424,23 +394,15 @@ namespace olivia::gpu
 
 				VkFenceCreateInfo fence_ci = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
 
-				if (vkCreateSemaphore(ctx.device, &semaphore_ci, nullptr, &frame.image_semaphore) != VK_SUCCESS)
+				VkSemaphore semaphore;
+				if (vkCreateSemaphore(ctx.device, &semaphore_ci, nullptr, &semaphore) != VK_SUCCESS)
 					return Error;
+				frame.image_semaphore = semaphore;
 
-				if (vkCreateFence(ctx.device, &fence_ci, nullptr, &frame.in_flight_fence) != VK_SUCCESS)
+				VkFence fence;
+				if (vkCreateFence(ctx.device, &fence_ci, nullptr, &fence) != VK_SUCCESS)
 					return Error;
-			}
-
-			if (frame_count != MAX_FRAMES_IN_FLIGHT)
-			{
-				while (frame_count > 0)
-				{
-					Frame& frame = ctx.frames[frame_count--];
-
-					vkDestroySemaphore(ctx.device, frame.image_semaphore, NULL);
-					vkDestroyFence(ctx.device, frame.in_flight_fence, NULL);
-					vkDestroyCommandPool(ctx.device, frame.pool, NULL);
-				}
+				frame.in_flight_fence = fence;
 			}
 
 			return Success;
@@ -450,17 +412,23 @@ namespace olivia::gpu
 
 	Result init()
 	{
+		if (g_context.instance)
+			return Error;
+
 		if (volkInitialize() != VK_SUCCESS)
 			return Error;
 
+		defer_named(rollback, destroy());
 		guard(create_instance());
 
 		volkLoadInstance(g_context.instance);
 
 		g_context.window = static_cast<SDL_Window*>(platform::get_window());
 
-		if (!SDL_Vulkan_CreateSurface(g_context.window, g_context.instance, nullptr, &g_context.surface))
+		VkSurfaceKHR surface;
+		if (!SDL_Vulkan_CreateSurface(g_context.window, g_context.instance, nullptr, &surface))
 			return Error;
+		g_context.surface = surface;
 
 		guard(select_physical_device());
 		guard(create_device());
@@ -468,6 +436,7 @@ namespace olivia::gpu
 		guard(create_frames());
 
 		log(LogLevel::Trace, "GPU init");
+		rollback.dismiss();
 		return Success;
 	}
 
@@ -475,29 +444,39 @@ namespace olivia::gpu
 	{
 		Context& ctx = g_context;
 
-		vkDeviceWaitIdle(ctx.device);
-
-		for (uint32_t i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+		if (ctx.device)
 		{
-			vkDestroySemaphore(ctx.device, ctx.frames[i].image_semaphore, NULL);
-			vkDestroyFence(ctx.device, ctx.frames[i].in_flight_fence, NULL);
-			vkDestroyCommandPool(ctx.device, ctx.frames[i].pool, NULL);
+			vkDeviceWaitIdle(ctx.device);
+
+			for (const Frame& frame : ctx.frames)
+			{
+				vkDestroySemaphore(ctx.device, frame.image_semaphore, nullptr);
+				vkDestroyFence(ctx.device, frame.in_flight_fence, nullptr);
+				vkDestroyCommandPool(ctx.device, frame.pool, nullptr);
+			}
+
+			for (uint32_t i = 0; i < ctx.swapchain.size; i++)
+			{
+				if (ctx.swapchain.semaphores)
+					vkDestroySemaphore(ctx.device, ctx.swapchain.semaphores[i], nullptr);
+				if (ctx.swapchain.views)
+					vkDestroyImageView(ctx.device, ctx.swapchain.views[i], nullptr);
+			}
+
+			free(ctx.swapchain.semaphores);
+			free(ctx.swapchain.views);
+			free(ctx.swapchain.images);
+			vkDestroySwapchainKHR(ctx.device, ctx.swapchain.handle, nullptr);
+			vkDestroyDevice(ctx.device, nullptr);
 		}
 
-		for (uint32_t i = 0; i < ctx.swapchain.size; i++)
-		{
-			vkDestroySemaphore(ctx.device, ctx.swapchain.semaphores[i], nullptr);
-			vkDestroyImageView(ctx.device, ctx.swapchain.views[i], nullptr);
-		}
+		if (ctx.surface)
+			SDL_Vulkan_DestroySurface(ctx.instance, ctx.surface, nullptr);
+		if (ctx.instance)
+			vkDestroyInstance(ctx.instance, nullptr);
 
-		vkDestroySwapchainKHR(ctx.device, ctx.swapchain.handle, nullptr);
-
-		free(ctx.swapchain.semaphores);
-		free(ctx.swapchain.views);
-
-		vkDestroyDevice(ctx.device, nullptr);
-		SDL_Vulkan_DestroySurface(ctx.instance, ctx.surface, nullptr);
-		vkDestroyInstance(ctx.instance, nullptr);
+		volkFinalize();
+		ctx = {};
 		log(LogLevel::Trace, "GPU destroy");
 	}
 
