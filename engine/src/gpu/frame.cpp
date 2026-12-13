@@ -1,8 +1,11 @@
 #include "frame.hpp"
 #include "context.hpp"
+#include "swapchain.hpp"
 
 #include "core/guard.hpp"
 #include "core/log.hpp"
+
+#include <cstdint>
 
 namespace olivia::gpu
 {
@@ -31,6 +34,17 @@ namespace olivia::gpu
 			return Success;
 		}
 
+		VkImageMemoryBarrier swapchain_barrier(VkImageLayout old_layout, VkImageLayout new_layout)
+		{
+			Context& ctx = g_context;
+			return VkImageMemoryBarrier{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+										.oldLayout = old_layout,
+										.newLayout = new_layout,
+										.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+										.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+										.image = ctx.swapchain.images[ctx.image_index],
+										.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1}};
+		}
 
 	} // namespace
 
@@ -53,7 +67,14 @@ namespace olivia::gpu
 
 		VkCommandBufferBeginInfo commands_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
 
-		vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info);
+		if (vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info) != VK_SUCCESS)
+			return Error;
+
+		VkImageMemoryBarrier barrier = swapchain_barrier(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+		barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+							 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
 		return Success;
 	}
@@ -62,19 +83,11 @@ namespace olivia::gpu
 	{
 		Context& ctx = g_context;
 
-		VkImageMemoryBarrier barrier = {
-			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-			.srcAccessMask = 0,
-			.dstAccessMask = 0,
-			.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-			.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = ctx.swapchain.images[ctx.image_index],
-			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1}};
+		VkImageMemoryBarrier barrier = swapchain_barrier(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
-		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL,
-							 1, &barrier);
+		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0,
+							 nullptr, 0, nullptr, 1, &barrier);
 
 		if (vkEndCommandBuffer(ctx.frames[ctx.frame_index].commands) != VK_SUCCESS)
 			return Error;

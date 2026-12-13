@@ -1,6 +1,11 @@
 #pragma once
 
-#include "application.hpp"
+#include "core/types.hpp"
+
+namespace olivia
+{
+	struct Application;
+}
 
 namespace olivia::engine
 {

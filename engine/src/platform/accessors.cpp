@@ -1,6 +1,8 @@
 #include "accessors.hpp"
 #include "context.hpp"
 
+#include <SDL3/SDL_video.h>
+
 namespace olivia::platform
 {
 	bool should_quit()

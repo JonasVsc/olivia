@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <iostream>
 #include <format>
+#include <utility>
 
 namespace olivia
 {
@@ -15,28 +16,31 @@ namespace olivia
 		Fatal
 	};
 
-	constexpr const char* print_lvl(LogLevel lvl)
+	namespace detail
 	{
-		switch (lvl)
+		constexpr const char* print_lvl(LogLevel lvl)
 		{
-		case olivia::LogLevel::Trace:
-			return "Trace";
-		case olivia::LogLevel::Debug:
-			return "Debug";
-		case olivia::LogLevel::Info:
-			return "Info";
-		case olivia::LogLevel::Error:
-			return "Error";
-		case olivia::LogLevel::Fatal:
-			return "Fatal";
-		default:
-			return "Unknown";
+			switch (lvl)
+			{
+			case olivia::LogLevel::Trace:
+				return "Trace";
+			case olivia::LogLevel::Debug:
+				return "Debug";
+			case olivia::LogLevel::Info:
+				return "Info";
+			case olivia::LogLevel::Error:
+				return "Error";
+			case olivia::LogLevel::Fatal:
+				return "Fatal";
+			default:
+				return "Unknown";
+			}
 		}
-	}
+	} // namespace detail
 
 	template <typename... Args> void log(LogLevel lvl, const std::format_string<Args...> fmt, Args&&... args)
 	{
-		std::cout << std::format("[{}] ", print_lvl(lvl)) << std::format(fmt, std::forward<Args>(args)...) << '\n';
+		std::cout << std::format("[{}] ", detail::print_lvl(lvl)) << std::format(fmt, std::forward<Args>(args)...) << '\n';
 	}
 
-} // namespace olivia::log
+} // namespace olivia

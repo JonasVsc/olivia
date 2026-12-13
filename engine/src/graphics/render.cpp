@@ -1,15 +1,13 @@
 #include "render.hpp"
 
-#include "core/log.hpp"
-#include "core/guard.hpp"
-
-#include "gpu/frame.hpp"
-
+#include "gpu/commands.hpp"
 
 namespace olivia::graphics
 {
-	Result render()
+	void render()
 	{
-		return Success;
+		gpu::begin_rendering({.clear_color{0.1f, 0.1f, 0.1f, 1.0f}});
+
+		gpu::end_rendering();
 	}
 }

@@ -13,7 +13,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-	scope_guard
 	SDL3::SDL3 
 	volk::volk_headers
 )
@@ -43,7 +42,9 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 target_sources(${PROJECT_NAME} PRIVATE
 	"src/gpu/init.cpp"
+	"src/gpu/swapchain.cpp"
 	"src/gpu/frame.cpp"
+	"src/gpu/commands.cpp"
 	"src/gpu/resources.cpp"
 )
 

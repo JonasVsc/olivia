@@ -1,9 +1,12 @@
 #include "run.hpp"
+#include "application.hpp"
 
-#include "core/core.hpp"
+#include "core/defer.hpp"
+#include "core/guard.hpp"
 #include "time/time.hpp"
 #include "platform/platform.hpp"
-#include "gpu/gpu.hpp"
+#include "gpu/init.hpp"
+#include "gpu/frame.hpp"
 #include "graphics/graphics.hpp"
 
 namespace olivia::engine
@@ -53,6 +56,8 @@ namespace olivia::engine
 				continue;
 
 			guard(begin);
+
+			olivia::graphics::render();
 
 			const auto end = olivia::gpu::end_frame();
 

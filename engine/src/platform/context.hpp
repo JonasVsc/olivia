@@ -1,6 +1,6 @@
 #pragma once
 
-#include <SDL3/SDL_video.h>
+struct SDL_Window;
 
 namespace olivia::platform
 {

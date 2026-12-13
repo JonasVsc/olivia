@@ -3,6 +3,7 @@
 
 #include "core/defer.hpp"
 #include "core/guard.hpp"
+#include "core/pool.hpp"
 
 #include <new>
 
