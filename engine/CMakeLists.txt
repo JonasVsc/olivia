@@ -18,6 +18,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	volk::volk_headers
 )
 
+# CORE
+
+target_sources(${PROJECT_NAME} PRIVATE
+	"src/core/memory.cpp"
+	"src/core/pool.cpp"
+)
+
 # TIME
 
 target_sources(${PROJECT_NAME} PRIVATE
