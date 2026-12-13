@@ -61,6 +61,13 @@ namespace olivia::gpu
 			if (properties.apiVersion < VK_API_VERSION_1_3)
 				return 0;
 
+			VkPhysicalDeviceBufferDeviceAddressFeatures address = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
+			VkPhysicalDeviceDynamicRenderingFeatures rendering = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES, .pNext = &address};
+			VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &rendering};
+			vkGetPhysicalDeviceFeatures2(physical_device, &features);
+			if (!rendering.dynamicRendering || !address.bufferDeviceAddress)
+				return 0;
+
 			// soft preferences
 
 			uint32_t score = 0;
@@ -162,7 +169,14 @@ namespace olivia::gpu
 
 			const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
+			VkPhysicalDeviceBufferDeviceAddressFeatures address = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES,
+																   .bufferDeviceAddress = VK_TRUE};
+
+			VkPhysicalDeviceDynamicRenderingFeatures rendering = {
+				.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES, .pNext = &address, .dynamicRendering = VK_TRUE};
+
 			VkDeviceCreateInfo device_ci = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+											.pNext = &rendering,
 											.queueCreateInfoCount = 1,
 											.pQueueCreateInfos = &queue_ci,
 											.enabledExtensionCount = 1,
@@ -308,7 +322,7 @@ namespace olivia::gpu
 		Result create_swapchain()
 		{
 			Context& ctx = g_context;
-			
+
 			Swapchain sc{};
 
 			defer_named(sc_fail, destroy_swapchain(sc));
@@ -461,11 +475,14 @@ namespace olivia::gpu
 
 		guard(select_physical_device());
 		guard(create_device());
-		const auto swapchain_result = create_swapchain();
-		if (swapchain_result == Error)
+
+		if (create_swapchain() != Success)
 			return Error;
-		g_context.swapchain_dirty = swapchain_result == SkipFrame;
+
 		guard(create_frames());
+
+		guard(pool::create(g_context.pipeline_layout_pool));
+		guard(pool::create(g_context.pipeline_pool));
 
 		log(LogLevel::Trace, "GPU init");
 		rollback.dismiss();
@@ -479,6 +496,9 @@ namespace olivia::gpu
 		if (ctx.device)
 		{
 			vkDeviceWaitIdle(ctx.device);
+
+			pool::destroy(ctx.pipeline_pool);
+			pool::destroy(ctx.pipeline_layout_pool);
 
 			for (const Frame& frame : ctx.frames)
 			{

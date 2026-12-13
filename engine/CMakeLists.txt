@@ -44,6 +44,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 target_sources(${PROJECT_NAME} PRIVATE
 	"src/gpu/init.cpp"
 	"src/gpu/frame.cpp"
+	"src/gpu/resources.cpp"
 )
 
 # GRAPHICS

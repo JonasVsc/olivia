@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/types.hpp"
+#include "core/pool.hpp"
 
 #include <volk.h>
 #include <SDL3/SDL_vulkan.h>
@@ -51,6 +52,9 @@ namespace olivia::gpu
 
 		Swapchain swapchain;
 		Frame frames[MAX_FRAMES_IN_FLIGHT];
+
+		MemoryPool pipeline_layout_pool;
+		MemoryPool pipeline_pool;
 
 		uint32_t frame_index;
 		uint32_t image_index;
