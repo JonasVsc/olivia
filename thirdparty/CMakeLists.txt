@@ -1,7 +1,3 @@
-# scope_guard
-
-add_subdirectory(scope_guard)
-
 # SDL
 
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)

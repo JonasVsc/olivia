@@ -10,7 +10,6 @@
 #include <volk.h>
 
 #include <SDL3/SDL_vulkan.h>
-#include <scope_guard.hpp>
 #include <algorithm>
 
 namespace olivia::gpu
@@ -91,7 +90,7 @@ namespace olivia::gpu
 			if (!qfp_array)
 				return Error;
 
-			auto sg_qfp = sg::make_scope_guard([qfp_array]() noexcept { free(qfp_array); });
+			defer(free(qfp_array));
 			vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &qfp_count, qfp_array);
 
 			for (uint32_t i = 0; i < qfp_count; i++)

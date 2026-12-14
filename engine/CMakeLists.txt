@@ -13,7 +13,6 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-	scope_guard
 	SDL3::SDL3 
 	volk::volk_headers
 )
