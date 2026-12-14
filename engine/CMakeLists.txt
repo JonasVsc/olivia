@@ -3,9 +3,7 @@ project("olivia")
 add_library(${PROJECT_NAME} STATIC)
 add_library(olivia::olivia ALIAS ${PROJECT_NAME})
 
-set_target_properties(${PROJECT_NAME} PROPERTIES 
-	CXX_STANDARD 20
-)
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
 target_include_directories(${PROJECT_NAME} PUBLIC
 	src
