@@ -9,6 +9,12 @@
 
 namespace olivia::gpu
 {
+	float frame_aspect_ratio()
+	{
+		const auto extent = g_context.swapchain.extent;
+		return static_cast<float>(extent.width) / static_cast<float>(extent.height);
+	}
+
 	namespace
 	{
 		Result acquire_next_image()

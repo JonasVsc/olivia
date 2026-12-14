@@ -51,6 +51,7 @@ target_sources(${PROJECT_NAME} PRIVATE
 target_sources(${PROJECT_NAME} PRIVATE
 	"src/graphics/init.cpp"
 	"src/graphics/camera.cpp"
+	"src/graphics/update.cpp"
 	"src/graphics/render.cpp"
 )
 

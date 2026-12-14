@@ -57,6 +57,7 @@ namespace olivia::engine
 
 			guard(begin);
 
+			olivia::graphics::update();
 			olivia::graphics::render();
 
 			const auto end = olivia::gpu::end_frame();
