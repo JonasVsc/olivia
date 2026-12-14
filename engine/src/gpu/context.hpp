@@ -2,6 +2,8 @@
 
 #include "swapchain.hpp"
 #include "handles.hpp"
+#include "depth.hpp"
+#include "frame.hpp"
 
 #include "core/pool.hpp"
 
@@ -12,7 +14,7 @@ VK_DEFINE_HANDLE(VmaAllocator)
 
 namespace olivia::gpu
 {
-	constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
+	struct PendingUpload;
 
 	struct Frame
 	{
@@ -50,10 +52,19 @@ namespace olivia::gpu
 
 		bool recording;
 		bool rendering;
+		bool color_written;
 		bool swapchain_dirty;
+
+		PendingUpload* first_upload;
+		PendingUpload* last_upload;
+		DepthTarget depth;
+		bool rendering_with_depth;
+		bool pipeline_bound;
 	};
 
 	extern Context g_context;
+
+	Result flush_uploads();
 
 	void collect_buffers();
 

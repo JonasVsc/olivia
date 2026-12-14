@@ -1,6 +1,10 @@
 #include "commands.hpp"
 #include "context.hpp"
 #include "buffer_internal.hpp"
+#include "pipeline_internal.hpp"
+#include "pipeline_layout_internal.hpp"
+
+#include "core/guard.hpp"
 
 #include <algorithm>
 
@@ -106,12 +110,17 @@ namespace olivia::gpu
 
 		source->last_use = ctx.submitted_serial + 1;
 		destination->last_use = ctx.submitted_serial + 1;
+		source->protected_bytes = source->size;
+		destination->protected_bytes = destination->size;
 		return Success;
 	}
 
-	void begin_rendering(const RenderingInfo& info)
+	Result begin_rendering(const RenderingInfo& info)
 	{
 		Context& ctx = g_context;
+		if (!ctx.recording || ctx.rendering)
+			return Error;
+
 		VkCommandBuffer commands = ctx.frames[ctx.frame_index].commands;
 		VkRect2D area = {.extent = ctx.swapchain.extent};
 
@@ -122,16 +131,96 @@ namespace olivia::gpu
 										   .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
 		std::copy_n(info.clear_color, 4, color.clearValue.color.float32);
 
-		VkRenderingInfo rendering = {
-			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = area, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &color};
+		if (info.depth_test)
+			guard(prepare_depth(commands));
 
+		VkRenderingAttachmentInfo depth = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+										   .imageView = ctx.depth.view,
+										   .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+										   .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+										   .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+										   .clearValue = {.depthStencil = {1.0f, 0}}};
+		VkRenderingInfo rendering = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+									 .renderArea = area,
+									 .layerCount = 1,
+									 .colorAttachmentCount = 1,
+									 .pColorAttachments = &color,
+									 .pDepthAttachment = info.depth_test ? &depth : nullptr};
+
+		// A later rendering scope clears the same swapchain image after the preceding store.
+		if (ctx.color_written)
+		{
+			constexpr auto stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+			VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+									   .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+									   .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT};
+			vkCmdPipelineBarrier(commands, stage, stage, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+		}
 		vkCmdBeginRendering(commands, &rendering);
+		ctx.color_written = true;
 		ctx.rendering = true;
+		ctx.rendering_with_depth = info.depth_test;
+		ctx.pipeline_bound = false;
 
 		VkViewport viewport = {.width = static_cast<float>(area.extent.width), .height = static_cast<float>(area.extent.height), .maxDepth = 1.0f};
 
 		vkCmdSetViewport(commands, 0, 1, &viewport);
 		vkCmdSetScissor(commands, 0, 1, &area);
+		return Success;
+	}
+
+	Result bind_pipeline(Pipeline pipeline)
+	{
+		Context& ctx = g_context;
+		if (!ctx.rendering || !pipeline || pipeline->color_format != ctx.swapchain.format.format || pipeline->depth_test != ctx.rendering_with_depth)
+			return Error;
+
+		vkCmdBindPipeline(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->handle);
+		ctx.pipeline_bound = true;
+		return Success;
+	}
+
+	Result push_constants(PipelineLayout layout, std::span<const std::byte> data)
+	{
+		Context& ctx = g_context;
+		if (!ctx.rendering || !layout || data.empty() || data.size() % 4 || data.size() > layout->push_constant_size)
+			return Error;
+
+		vkCmdPushConstants(ctx.frames[ctx.frame_index].commands, layout->handle, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+						   static_cast<uint32_t>(data.size()), data.data());
+		return Success;
+	}
+
+	Result use_shader_buffer(Buffer buffer, uint64_t end)
+	{
+		Context& ctx = g_context;
+		if (!ctx.recording || !buffer || !buffer->address || !end || (end != UINT64_MAX && end > buffer->size))
+			return Error;
+
+		const uint64_t serial = ctx.submitted_serial + 1;
+		if (buffer->last_use <= ctx.completed_serial)
+			buffer->protected_bytes = 0;
+		else if (buffer->last_use != serial)
+			buffer->protected_bytes = buffer->size;
+
+		buffer->protected_bytes = std::max(buffer->protected_bytes, end == UINT64_MAX ? buffer->size : end);
+		buffer->last_use = serial;
+		return Success;
+	}
+
+	Result draw_indexed(Buffer indices, uint32_t count, uint32_t instance_count)
+	{
+		Context& ctx = g_context;
+		if (!ctx.rendering || !ctx.pipeline_bound || !indices || !(indices->usage & VK_BUFFER_USAGE_INDEX_BUFFER_BIT) || !count ||
+			count > indices->size / sizeof(uint32_t) || !instance_count)
+			return Error;
+
+		auto commands = ctx.frames[ctx.frame_index].commands;
+		vkCmdBindIndexBuffer(commands, indices->handle, 0, VK_INDEX_TYPE_UINT32);
+		vkCmdDrawIndexed(commands, count, instance_count, 0, 0, 0);
+		indices->last_use = ctx.submitted_serial + 1;
+		indices->protected_bytes = indices->size;
+		return Success;
 	}
 
 	void end_rendering()

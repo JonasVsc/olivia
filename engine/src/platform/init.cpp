@@ -26,8 +26,11 @@ namespace olivia::platform
 
 	void destroy()
 	{
+		if (g_context.window)
+			set_relative_mouse(false);
 		log(LogLevel::Trace, "Platform destroy");
 		SDL_Quit();
+		g_context = {};
 	}
 
 } // namespace olivia::platform

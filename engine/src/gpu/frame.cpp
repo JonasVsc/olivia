@@ -10,6 +10,16 @@
 
 namespace olivia::gpu
 {
+	uint32_t frame_index()
+	{
+		return g_context.frame_index;
+	}
+
+	uint64_t frame_serial()
+	{
+		return g_context.recording ? g_context.submitted_serial + 1 : 0;
+	}
+
 	float frame_aspect_ratio()
 	{
 		const auto extent = g_context.swapchain.extent;
@@ -90,7 +100,8 @@ namespace olivia::gpu
 							 nullptr, 1, &barrier);
 
 		ctx.recording = true;
-		return Success;
+		ctx.color_written = false;
+		return flush_uploads();
 	}
 
 	Result end_frame()

@@ -51,12 +51,20 @@ namespace olivia::gpu::buffer
 	// Clears the handle immediately. The GPU releases the allocation after its last use.
 	void destroy(Buffer& buffer);
 
+	// Copies the source bytes now. Outside a frame or during rendering the transfer runs at the next begin_frame.
+	Result upload(Buffer buffer, std::span<const std::byte> data, uint64_t offset = 0);
+
 	// Offsets are in bytes. After a copy, retry once begin_frame observes its fence or wait() returns after submission.
 	Result write(Buffer buffer, std::span<const std::byte> data, uint64_t offset = 0);
 
+	// Fill the upload range sequentially. The span is valid only during the callback.
+	using Writer = void (*)(std::span<std::byte> destination, const void* source);
+	Result write_mapped(Buffer buffer, uint64_t offset, size_t size, Writer writer, const void* source);
+
 	Result read(Buffer buffer, std::span<std::byte> data, uint64_t offset = 0);
 
-	// Returns zero unless DeviceAddress was requested.
+	// Returns zero unless DeviceAddress was requested. Register shader access
+	// with gpu::use_shader_buffer even when reusing a cached address.
 	uint64_t device_address(Buffer buffer);
 
 } // namespace olivia::gpu::buffer

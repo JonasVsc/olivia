@@ -20,6 +20,7 @@ namespace olivia::gpu
 		std::byte* mapped;
 		VkDeviceAddress address;
 		uint64_t last_use;
+		uint64_t protected_bytes;
 
 		Buffer prev;
 		Buffer next;

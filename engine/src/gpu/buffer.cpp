@@ -1,8 +1,10 @@
 #include "buffer.hpp"
 #include "buffer_internal.hpp"
+#include "commands.hpp"
 #include "context.hpp"
 
 #include "core/defer.hpp"
+#include "core/guard.hpp"
 #include "core/pool.hpp"
 
 #include <cstring>
@@ -11,6 +13,14 @@
 
 namespace olivia::gpu
 {
+	struct PendingUpload
+	{
+		Buffer staging;
+		Buffer destination;
+		uint64_t offset;
+		PendingUpload* next;
+	};
+
 	namespace
 	{
 		VkBufferUsageFlags buffer_usage(BufferUsage usage)
@@ -42,6 +52,34 @@ namespace olivia::gpu
 			pool::deallocate(buffer);
 		}
 
+		void remove_upload(PendingUpload* upload, PendingUpload* previous)
+		{
+			Context& ctx = g_context;
+			if (previous)
+				previous->next = upload->next;
+			else
+				ctx.first_upload = upload->next;
+			if (ctx.last_upload == upload)
+				ctx.last_upload = previous;
+
+			buffer::destroy(upload->staging);
+			pool::deallocate(upload);
+		}
+
+		void cancel_uploads(Buffer destination)
+		{
+			PendingUpload* previous = nullptr;
+			for (auto* upload = g_context.first_upload; upload;)
+			{
+				auto* next = upload->next;
+				if (upload->destination == destination)
+					remove_upload(upload, previous);
+				else
+					previous = upload;
+				upload = next;
+			}
+		}
+
 		void release_buffers(Buffer& head, uint64_t completed_serial)
 		{
 			Buffer* link = &head;
@@ -61,6 +99,16 @@ namespace olivia::gpu
 
 	} // namespace
 
+	Result flush_uploads()
+	{
+		while (auto* upload = g_context.first_upload)
+		{
+			guard(copy_buffer(upload->staging, upload->destination, upload->staging->size, 0, upload->offset));
+			remove_upload(upload, nullptr);
+		}
+		return Success;
+	}
+
 	void collect_buffers()
 	{
 		release_buffers(g_context.retired_buffers, g_context.completed_serial);
@@ -68,6 +116,9 @@ namespace olivia::gpu
 
 	void destroy_buffers()
 	{
+		while (g_context.first_upload)
+			remove_upload(g_context.first_upload, nullptr);
+
 		release_buffers(g_context.buffers, UINT64_MAX);
 		release_buffers(g_context.retired_buffers, UINT64_MAX);
 	}
@@ -140,6 +191,9 @@ namespace olivia::gpu::buffer
 			return;
 
 		Context& ctx = g_context;
+		if (buffer->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT)
+			cancel_uploads(buffer);
+
 		if (buffer->prev)
 			buffer->prev->next = buffer->next;
 		else
@@ -162,13 +216,56 @@ namespace olivia::gpu::buffer
 		buffer = nullptr;
 	}
 
-	Result write(Buffer buffer, std::span<const std::byte> data, uint64_t offset)
+	Result upload(Buffer buffer, std::span<const std::byte> data, uint64_t offset)
 	{
-		if (!valid_buffer_range(buffer, offset, data.size()) || buffer->memory != BufferMemory::Upload || buffer->last_use > g_context.completed_serial)
+		if (!valid_buffer_range(buffer, offset, data.size()) || !(buffer->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT))
 			return Error;
 
-		std::memcpy(buffer->mapped + offset, data.data(), data.size());
-		return vmaFlushAllocation(g_context.allocator, buffer->allocation, offset, data.size()) == VK_SUCCESS ? Success : Error;
+		Buffer staging = nullptr;
+		guard(create({.size = data.size(), .usage = BufferUsage::TransferSource, .memory = BufferMemory::Upload}, staging));
+		defer_named(cleanup, destroy(staging));
+		guard(write(staging, data));
+
+		Context& ctx = g_context;
+		if (ctx.recording && !ctx.rendering)
+		{
+			// Preserve submission order if an earlier upload was queued inside a rendering scope.
+			guard(flush_uploads());
+			return copy_buffer(staging, buffer, data.size(), 0, offset);
+		}
+
+		void* storage = pool::allocate(ctx.buffer_pool, sizeof(PendingUpload), alignof(PendingUpload));
+		if (!storage)
+			return Error;
+
+		auto* upload = new (storage) PendingUpload{staging, buffer, offset, nullptr};
+		if (ctx.last_upload)
+			ctx.last_upload->next = upload;
+		else
+			ctx.first_upload = upload;
+		ctx.last_upload = upload;
+		cleanup.dismiss();
+		return Success;
+	}
+
+	Result write(Buffer buffer, std::span<const std::byte> data, uint64_t offset)
+	{
+		const auto copy = [](std::span<std::byte> destination, const void* source) { std::memcpy(destination.data(), source, destination.size()); };
+		return write_mapped(buffer, offset, data.size(), copy, data.data());
+	}
+
+	Result write_mapped(Buffer buffer, uint64_t offset, size_t size, Writer writer, const void* source)
+	{
+		if (!writer || !valid_buffer_range(buffer, offset, size) || buffer->memory != BufferMemory::Upload)
+			return Error;
+
+		// Only append beyond a protected prefix before submission. Once submitted,
+		// wait for completion even for adjacent non-coherent memory ranges.
+		if (buffer->last_use > g_context.completed_serial && (buffer->last_use != frame_serial() || offset < buffer->protected_bytes))
+			return Error;
+
+		writer({buffer->mapped + offset, size}, source);
+		return vmaFlushAllocation(g_context.allocator, buffer->allocation, offset, size) == VK_SUCCESS ? Success : Error;
 	}
 
 	Result read(Buffer buffer, std::span<std::byte> data, uint64_t offset)

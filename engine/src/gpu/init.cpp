@@ -321,6 +321,7 @@ namespace olivia::gpu
 			pool::destroy(ctx.pipeline_pool);
 			pool::destroy(ctx.pipeline_layout_pool);
 			destroy_buffers();
+			destroy_depth();
 			pool::destroy(ctx.buffer_pool);
 
 			if (ctx.allocator)

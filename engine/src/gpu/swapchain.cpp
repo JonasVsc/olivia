@@ -238,6 +238,7 @@ namespace olivia::gpu
 		if (vkDeviceWaitIdle(g_context.device) != VK_SUCCESS)
 			return Error;
 
+		destroy_depth();
 		return create_swapchain();
 	}
 

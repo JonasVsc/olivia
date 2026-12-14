@@ -53,12 +53,15 @@ namespace olivia::engine
 			const auto begin = olivia::gpu::begin_frame();
 
 			if (begin == olivia::SkipFrame)
+			{
+				olivia::graphics::discard_draws();
 				continue;
+			}
 
 			guard(begin);
 
 			olivia::graphics::update();
-			olivia::graphics::render();
+			guard(olivia::graphics::render());
 
 			const auto end = olivia::gpu::end_frame();
 

@@ -38,7 +38,7 @@ namespace olivia::gpu::pipeline_layout
 		if (vkCreatePipelineLayout(ctx.device, &layout_ci, nullptr, &handle) != VK_SUCCESS)
 			return Error;
 
-		layout = new (storage) PipelineLayout_T{handle};
+		layout = new (storage) PipelineLayout_T{handle, info.push_constant_size};
 		free_storage.dismiss();
 		return Success;
 	}
