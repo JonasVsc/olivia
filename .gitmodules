@@ -5,3 +5,6 @@
 [submodule "thirdparty/volk"]
 	path = thirdparty/volk
 	url = https://github.com/zeux/volk.git
+[submodule "thirdparty/VulkanMemoryAllocator"]
+	path = thirdparty/VulkanMemoryAllocator
+	url = https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
