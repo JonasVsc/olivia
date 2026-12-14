@@ -8,8 +8,8 @@
 #include "core/log.hpp"
 #include "core/pool.hpp"
 
-#define VOLK_IMPLEMENTATION
 #include <volk.h>
+#include <vk_mem_alloc.h>
 
 #include <SDL3/SDL_vulkan.h>
 #include <cstdint>
@@ -201,6 +201,33 @@ namespace olivia::gpu
 			return Success;
 		}
 
+		Result create_allocator()
+		{
+			Context& ctx = g_context;
+			VkPhysicalDeviceMaintenance4Properties limits = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_4_PROPERTIES};
+			VkPhysicalDeviceProperties2 properties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &limits};
+			vkGetPhysicalDeviceProperties2(ctx.physical_device, &properties);
+			ctx.max_buffer_size = limits.maxBufferSize;
+
+			VmaVulkanFunctions functions{};
+			VmaAllocatorCreateInfo allocator_ci = {.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
+												   .physicalDevice = ctx.physical_device,
+												   .device = ctx.device,
+												   .pVulkanFunctions = &functions,
+												   .instance = ctx.instance,
+												   .vulkanApiVersion = VK_API_VERSION_1_3};
+
+			if (vmaImportVulkanFunctionsFromVolk(&allocator_ci, &functions) != VK_SUCCESS)
+				return Error;
+
+			VmaAllocator allocator;
+			if (vmaCreateAllocator(&allocator_ci, &allocator) != VK_SUCCESS)
+				return Error;
+
+			ctx.allocator = allocator;
+			return Success;
+		}
+
 		Result create_frames(const QueueFamilyIndices& qf_indices)
 		{
 			Context& ctx = g_context;
@@ -267,12 +294,14 @@ namespace olivia::gpu
 		QueueFamilyIndices qf_indices{};
 		guard(select_physical_device(qf_indices));
 		guard(create_device(qf_indices));
+		guard(create_allocator());
 
 		if (create_swapchain() != Success)
 			return Error;
 
 		guard(create_frames(qf_indices));
 
+		guard(pool::create(g_context.buffer_pool));
 		guard(pool::create(g_context.pipeline_layout_pool));
 		guard(pool::create(g_context.pipeline_pool));
 
@@ -291,6 +320,11 @@ namespace olivia::gpu
 
 			pool::destroy(ctx.pipeline_pool);
 			pool::destroy(ctx.pipeline_layout_pool);
+			destroy_buffers();
+			pool::destroy(ctx.buffer_pool);
+
+			if (ctx.allocator)
+				vmaDestroyAllocator(ctx.allocator);
 
 			for (const Frame& frame : ctx.frames)
 			{
@@ -315,7 +349,12 @@ namespace olivia::gpu
 
 	void wait()
 	{
-		vkDeviceWaitIdle(g_context.device);
+		Context& ctx = g_context;
+		if (ctx.device && vkDeviceWaitIdle(ctx.device) == VK_SUCCESS)
+		{
+			ctx.completed_serial = ctx.submitted_serial;
+			collect_buffers();
+		}
 	}
 
 } // namespace olivia::gpu

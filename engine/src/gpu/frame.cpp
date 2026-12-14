@@ -5,6 +5,7 @@
 #include "core/guard.hpp"
 #include "core/log.hpp"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace olivia::gpu
@@ -57,50 +58,60 @@ namespace olivia::gpu
 	Result begin_frame()
 	{
 		Context& ctx = g_context;
-
-		if (vkWaitForFences(ctx.device, 1, &ctx.frames[ctx.frame_index].in_flight_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+		if (!ctx.device || ctx.recording)
 			return Error;
+
+		Frame& frame = ctx.frames[ctx.frame_index];
+		if (vkWaitForFences(ctx.device, 1, &frame.in_flight_fence, VK_TRUE, UINT64_MAX) != VK_SUCCESS)
+			return Error;
+
+		ctx.completed_serial = std::max(ctx.completed_serial, frame.serial);
+		collect_buffers();
 
 		const auto acquire_res = acquire_next_image();
 		if (acquire_res != Success)
 			return acquire_res;
 
-		if (vkResetFences(ctx.device, 1, &ctx.frames[ctx.frame_index].in_flight_fence) != VK_SUCCESS)
+		if (vkResetFences(ctx.device, 1, &frame.in_flight_fence) != VK_SUCCESS)
 			return Error;
 
-		if (vkResetCommandBuffer(ctx.frames[ctx.frame_index].commands, 0) != VK_SUCCESS)
+		if (vkResetCommandBuffer(frame.commands, 0) != VK_SUCCESS)
 			return Error;
 
 		VkCommandBufferBeginInfo commands_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
 
-		if (vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info) != VK_SUCCESS)
+		if (vkBeginCommandBuffer(frame.commands, &commands_info) != VK_SUCCESS)
 			return Error;
 
 		VkImageMemoryBarrier barrier = swapchain_barrier(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 		barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
-		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-							 0, 0, nullptr, 0, nullptr, 1, &barrier);
+		vkCmdPipelineBarrier(frame.commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
+							 nullptr, 1, &barrier);
 
+		ctx.recording = true;
 		return Success;
 	}
 
 	Result end_frame()
 	{
 		Context& ctx = g_context;
+		if (!ctx.recording || ctx.rendering)
+			return Error;
 
+		Frame& frame = ctx.frames[ctx.frame_index];
 		VkImageMemoryBarrier barrier = swapchain_barrier(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 
-		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0,
-							 nullptr, 0, nullptr, 1, &barrier);
+		vkCmdPipelineBarrier(frame.commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
+							 &barrier);
 
-		if (vkEndCommandBuffer(ctx.frames[ctx.frame_index].commands) != VK_SUCCESS)
+		if (vkEndCommandBuffer(frame.commands) != VK_SUCCESS)
 			return Error;
 
 		VkSubmitInfo submit_info = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO};
 
-		VkSemaphore wait_semaphores[] = {ctx.frames[ctx.frame_index].image_semaphore};
+		VkSemaphore wait_semaphores[] = {frame.image_semaphore};
 		VkPipelineStageFlags wait_stages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
 
 		submit_info.waitSemaphoreCount = 1;
@@ -108,14 +119,17 @@ namespace olivia::gpu
 		submit_info.pWaitDstStageMask = wait_stages;
 
 		submit_info.commandBufferCount = 1;
-		submit_info.pCommandBuffers = &ctx.frames[ctx.frame_index].commands;
+		submit_info.pCommandBuffers = &frame.commands;
 
 		VkSemaphore signal_semaphores[] = {ctx.swapchain.semaphores[ctx.image_index]};
 		submit_info.signalSemaphoreCount = 1;
 		submit_info.pSignalSemaphores = signal_semaphores;
 
-		if (vkQueueSubmit(ctx.graphics_queue, 1, &submit_info, ctx.frames[ctx.frame_index].in_flight_fence) != VK_SUCCESS)
+		if (vkQueueSubmit(ctx.graphics_queue, 1, &submit_info, frame.in_flight_fence) != VK_SUCCESS)
 			return Error;
+
+		frame.serial = ++ctx.submitted_serial;
+		ctx.recording = false;
 
 		VkPresentInfoKHR present_info = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 										 .pNext = NULL,

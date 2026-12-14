@@ -12,3 +12,7 @@ add_subdirectory(SDL)
 set(VOLK_INSTALL OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(volk)
+
+# Vulkan Memory Allocator
+
+add_subdirectory(VulkanMemoryAllocator)

@@ -12,7 +12,8 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	SDL3::SDL3 
-	volk::volk_headers
+	volk::volk
+	GPUOpen::VulkanMemoryAllocator
 )
 
 # CORE
@@ -43,7 +44,10 @@ target_sources(${PROJECT_NAME} PRIVATE
 	"src/gpu/swapchain.cpp"
 	"src/gpu/frame.cpp"
 	"src/gpu/commands.cpp"
-	"src/gpu/resources.cpp"
+	"src/gpu/buffer.cpp"
+	"src/gpu/pipeline_layout.cpp"
+	"src/gpu/pipeline.cpp"
+	"src/gpu/vma.cpp"
 )
 
 # GRAPHICS
