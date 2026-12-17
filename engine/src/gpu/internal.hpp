@@ -3,6 +3,7 @@
 #include <olivia/result.hpp>
 
 #include <volk.h>
+#include <vk_mem_alloc.h>
 
 namespace olivia::gpu
 {
@@ -45,6 +46,7 @@ namespace olivia::gpu
 		VkPhysicalDevice physical_device;
 		QueueFamilyIndices qf_indices;
 		VkDevice device;
+		VmaAllocator allocator;
 		VkQueue graphics_queue;
 
 		Swapchain swapchain;

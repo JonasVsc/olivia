@@ -14,6 +14,7 @@ Under `engine/src/`:
 - `platform/platform.*` owns the SDL window, events, quit flag, size and minimized state.
 - `time/time.*` supplies the nanosecond clock. The loop converts elapsed time to seconds.
 - `gpu/init.cpp` handles Vulkan setup, device selection, swapchain recreation, frame resources and teardown.
+- `gpu/vma.cpp` compiles VMA once. GPU init imports functions from volk. `g_context.allocator` lives with the device across swapchain recreation. Swapchain images remain Vulkan-owned.
 - `graphics/init.*` is reserved for graphics resources. The engine owns GPU lifetime and calls `graphics/render.*` for each frame.
 - `gpu/frame.cpp` handles acquisition, Vulkan 1.3 dynamic rendering, submission and presentation. GPU files share state via `gpu/internal.hpp`.
 - `core/` contains logging, `guard` for early returns and `defer` for scope cleanup.

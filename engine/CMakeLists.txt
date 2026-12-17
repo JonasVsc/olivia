@@ -6,6 +6,7 @@ add_library(olivia STATIC
     "src/graphics/render.cpp"
     "src/gpu/init.cpp"
     "src/gpu/frame.cpp"
+    "src/gpu/vma.cpp"
     "src/platform/platform.cpp"
     "src/time/time.cpp"
 )

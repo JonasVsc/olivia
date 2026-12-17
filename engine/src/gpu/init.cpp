@@ -184,6 +184,28 @@ namespace olivia::gpu
 			return Success;
 		}
 
+		Result create_allocator()
+		{
+			Context& ctx = g_context;
+			VmaAllocatorCreateInfo allocator_ci = {};
+			allocator_ci.physicalDevice = ctx.physical_device;
+			allocator_ci.device = ctx.device;
+			allocator_ci.instance = ctx.instance;
+			allocator_ci.vulkanApiVersion = VK_API_VERSION_1_3;
+
+			VmaVulkanFunctions functions = {};
+			if (vmaImportVulkanFunctionsFromVolk(&allocator_ci, &functions) != VK_SUCCESS)
+				return Error;
+			allocator_ci.pVulkanFunctions = &functions;
+
+			VmaAllocator allocator;
+			if (vmaCreateAllocator(&allocator_ci, &allocator) != VK_SUCCESS)
+				return Error;
+
+			ctx.allocator = allocator;
+			return Success;
+		}
+
 		Result choose_surface_format(VkSurfaceFormatKHR& format)
 		{
 			Context& ctx = g_context;
@@ -465,6 +487,7 @@ namespace olivia::gpu
 
 		guard(select_physical_device());
 		guard(create_device());
+		guard(create_allocator());
 		const auto swapchain_result = create_swapchain();
 		if (swapchain_result == Error)
 			return Error;
@@ -492,6 +515,8 @@ namespace olivia::gpu
 			}
 
 			destroy_swapchain(ctx.swapchain);
+			if (ctx.allocator)
+				vmaDestroyAllocator(ctx.allocator);
 			vkDestroyDevice(ctx.device, nullptr);
 		}
 
