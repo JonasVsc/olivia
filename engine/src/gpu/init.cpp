@@ -58,6 +58,12 @@ namespace olivia::gpu
 			if (properties.apiVersion < VK_API_VERSION_1_3)
 				return 0;
 
+			VkPhysicalDeviceDynamicRenderingFeatures rendering = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+			VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &rendering};
+			vkGetPhysicalDeviceFeatures2(physical_device, &features);
+			if (!rendering.dynamicRendering)
+				return 0;
+
 			// soft preferences
 
 			uint32_t score = 0;
@@ -159,7 +165,10 @@ namespace olivia::gpu
 
 			const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
+			VkPhysicalDeviceDynamicRenderingFeatures rendering = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES,
+																 .dynamicRendering = VK_TRUE};
 			VkDeviceCreateInfo device_ci = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+											.pNext = &rendering,
 											.queueCreateInfoCount = 1,
 											.pQueueCreateInfos = &queue_ci,
 											.enabledExtensionCount = 1,

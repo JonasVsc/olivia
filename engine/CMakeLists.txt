@@ -2,6 +2,7 @@ add_library(olivia STATIC
     "src/main.cpp"
     "src/core/log.cpp"
     "src/engine/run.cpp"
+    "src/graphics/graphics.cpp"
     "src/gpu/init.cpp"
     "src/gpu/frame.cpp"
     "src/platform/platform.cpp"

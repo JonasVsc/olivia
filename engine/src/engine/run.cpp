@@ -2,8 +2,7 @@
 
 #include "core/defer.hpp"
 #include "core/guard.hpp"
-#include "gpu/frame.hpp"
-#include "gpu/init.hpp"
+#include "graphics/graphics.hpp"
 #include "platform/platform.hpp"
 #include "time/time.hpp"
 
@@ -11,17 +10,17 @@ namespace olivia::engine
 {
 	Result run(const Application& app)
 	{
-		if (!app.init || !app.update || !app.render || !app.shutdown)
+		if (!app.init || !app.update || !app.shutdown)
 			return Error;
 
 		guard(olivia::platform::init("olivia", 800, 600));
 		defer(olivia::platform::destroy());
 
-		guard(olivia::gpu::init());
-		defer(olivia::gpu::destroy());
+		guard(graphics::init());
+		defer(graphics::destroy());
 
 		guard(app.init(app.user_data));
-		defer(gpu::wait(), app.shutdown(app.user_data));
+		defer(graphics::wait(), app.shutdown(app.user_data));
 
 		auto previous = time::now_ns();
 
@@ -45,21 +44,7 @@ namespace olivia::engine
 
 			app.update(app.user_data, delta_seconds);
 
-			const auto begin = olivia::gpu::begin_frame();
-
-			if (begin == olivia::SkipFrame)
-				continue;
-
-			guard(begin);
-
-			app.render(app.user_data);
-
-			const auto end = olivia::gpu::end_frame();
-
-			if (end == olivia::SkipFrame)
-				continue;
-
-			guard(end);
+			guard(graphics::render());
 		}
 
 		return Success;

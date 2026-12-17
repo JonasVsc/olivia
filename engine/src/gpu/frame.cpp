@@ -31,6 +31,23 @@ namespace olivia::gpu
 			return Success;
 		}
 
+		void transition_color_image(VkImageLayout from, VkImageLayout to, VkAccessFlags src, VkAccessFlags dst)
+		{
+			Context& ctx = g_context;
+			const VkImageMemoryBarrier barrier = {
+				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+				.srcAccessMask = src,
+				.dstAccessMask = dst,
+				.oldLayout = from,
+				.newLayout = to,
+				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.image = ctx.swapchain.images[ctx.image_index],
+				.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1}};
+
+			constexpr auto stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+			vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, stage, stage, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+		}
 
 	} // namespace
 
@@ -56,26 +73,37 @@ namespace olivia::gpu
 		if (vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info) != VK_SUCCESS)
 			return Error;
 
+		transition_color_image(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT);
 		return Success;
+	}
+
+	void clear_color(float red, float green, float blue, float alpha)
+	{
+		Context& ctx = g_context;
+		const auto commands = ctx.frames[ctx.frame_index].commands;
+		const VkRenderingAttachmentInfo color = {
+			.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+			.imageView = ctx.swapchain.views[ctx.image_index],
+			.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+			.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+			.clearValue = {.color = {.float32 = {red, green, blue, alpha}}}};
+		const VkRenderingInfo rendering = {
+			.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+			.renderArea = {.extent = ctx.swapchain.extent},
+			.layerCount = 1,
+			.colorAttachmentCount = 1,
+			.pColorAttachments = &color};
+
+		vkCmdBeginRendering(commands, &rendering);
+		vkCmdEndRendering(commands);
 	}
 
 	Result end_frame()
 	{
 		Context& ctx = g_context;
 
-		VkImageMemoryBarrier barrier = {
-			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-			.srcAccessMask = 0,
-			.dstAccessMask = 0,
-			.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-			.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = ctx.swapchain.images[ctx.image_index],
-			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1}};
-
-		vkCmdPipelineBarrier(ctx.frames[ctx.frame_index].commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, NULL, 0, NULL,
-							 1, &barrier);
+		transition_color_image(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0);
 
 		if (vkEndCommandBuffer(ctx.frames[ctx.frame_index].commands) != VK_SUCCESS)
 			return Error;
