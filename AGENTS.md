@@ -12,6 +12,14 @@ These instructions apply throughout the repository.
 Only perform a code review when the user explicitly requests one.
 Only run tests when the user explicitly requests them.
 
+## Proactive token savings
+
+During every task, look for ways to reduce token usage. Whenever you spot an
+opportunity, create or update notes in `docs/` or helpers in `script/` without
+waiting for the user to ask. Capture reusable facts that took effort to find,
+automate repeated commands, and condense verbose output. Prefer extending
+existing files and keep additions smaller than the work they save.
+
 ## Agent scripts
 
 The agent owns and maintains `script/` to reduce token usage. Reuse or extend
