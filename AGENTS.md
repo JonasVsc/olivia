@@ -21,9 +21,12 @@ For a compact map of tracked engine and game files, use Git and Python 3.7+.
 Run `py -3 script/context.py` on Windows or `python3 script/context.py` on Linux.
 Append a path fragment and optional folder limit, e.g. `gpu --limit 5`.
 
-## Repository layout
+## Agent documentation
 
-- `engine/include/` contains engine headers and `engine/src/` contains implementations.
-- `games/sandbox/` contains the sandbox application.
-- The project uses CMake, C++20, SDL3, and Vulkan through volk.
-- Follow `.clang-format` when editing C++ files.
+The agent owns `docs/` for agent use only. Start with [the architecture map](docs/architecture.md)
+when locating code or tracing runtime behavior. Read only relevant notes and
+check the source when details matter. Update affected notes in the same commit
+as the code change. Keep notes short, replace stale facts, and avoid duplicating
+source listings or session history to save tokens.
+
+Use C++20 and follow `.clang-format` when editing C++ files.
