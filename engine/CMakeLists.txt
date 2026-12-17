@@ -13,4 +13,4 @@ add_library(olivia::olivia ALIAS olivia)
 
 target_compile_features(olivia PUBLIC cxx_std_20)
 target_include_directories(olivia PUBLIC include PRIVATE src)
-target_link_libraries(olivia PRIVATE SDL3::SDL3 volk::volk)
+target_link_libraries(olivia PRIVATE SDL3::SDL3 volk::volk GPUOpen::VulkanMemoryAllocator)

@@ -27,7 +27,7 @@ Under `engine/src/`:
 
 ## Build wiring
 
-- Root CMake adds `thirdparty`, `engine`, then `games`. SDL3 and volk are private engine dependencies.
+- Root CMake adds `thirdparty`, `engine`, then `games`. SDL3, volk and VMA are private engine dependencies. Use `git submodule update --init --recursive` to populate them.
 - Register engine translation units in `engine/CMakeLists.txt` for the static `olivia` library.
 - Register game sources in the game's own `CMakeLists.txt`. Link `olivia::olivia` and add new game directories in `games/CMakeLists.txt`.
 - `CMakePresets.json` defines matching configure and build presets for `{windows,linux}-{debug,release}`.

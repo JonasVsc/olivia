@@ -8,3 +8,4 @@ my game engine pet project, I will explore the architecture as I go.
 - c++ 20
 - sdl3 - platform layer
 - vulkan - graphics api (using volk)
+- vulkan memory allocator (VMA) - GPU memory management
