@@ -1,5 +1,5 @@
 #include "frame.hpp"
-#include "context.hpp"
+#include "internal.hpp"
 
 #include "core/guard.hpp"
 #include "core/log.hpp"
@@ -53,7 +53,8 @@ namespace olivia::gpu
 
 		VkCommandBufferBeginInfo commands_info = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
 
-		vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info);
+		if (vkBeginCommandBuffer(ctx.frames[ctx.frame_index].commands, &commands_info) != VK_SUCCESS)
+			return Error;
 
 		return Success;
 	}

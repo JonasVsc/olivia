@@ -4,10 +4,10 @@
 
 #include <volk.h>
 
-constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
-
 namespace olivia::gpu
 {
+	constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
+
 	struct QueueFamilyIndices
 	{
 		uint32_t graphics;
