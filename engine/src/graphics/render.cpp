@@ -1,16 +1,10 @@
-#include "graphics.hpp"
+#include "render.hpp"
 
 #include "core/guard.hpp"
 #include "gpu/frame.hpp"
-#include "gpu/init.hpp"
 
 namespace olivia::graphics
 {
-	Result init()
-	{
-		return gpu::init();
-	}
-
 	Result render()
 	{
 		const auto begin = gpu::begin_frame();
@@ -22,16 +16,6 @@ namespace olivia::graphics
 
 		const auto end = gpu::end_frame();
 		return end == SkipFrame ? Success : end;
-	}
-
-	void wait()
-	{
-		gpu::wait();
-	}
-
-	void destroy()
-	{
-		gpu::destroy();
 	}
 
 } // namespace olivia::graphics

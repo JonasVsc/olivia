@@ -2,7 +2,8 @@
 
 #include "core/defer.hpp"
 #include "core/guard.hpp"
-#include "graphics/graphics.hpp"
+#include "graphics/init.hpp"
+#include "graphics/render.hpp"
 #include "platform/platform.hpp"
 #include "time/time.hpp"
 
