@@ -16,8 +16,10 @@ Only run tests when the user explicitly requests them.
 
 The agent owns and maintains `script/` to reduce token usage. Reuse or extend
 helpers for repeated tasks. Keep output concise and flag omitted results.
-For a compact map of tracked engine and game files, run `.\script\context.ps1`.
-Pass a path fragment to narrow the output, e.g. `.\script\context.ps1 gpu`.
+All scripts must run on Windows and Linux. Prefer Python 3's standard library.
+For a compact map of tracked engine and game files, use Git and Python 3.7+.
+Run `py -3 script/context.py` on Windows or `python3 script/context.py` on Linux.
+Append a path fragment and optional folder limit, e.g. `gpu --limit 5`.
 
 ## Repository layout
 
