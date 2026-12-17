@@ -1,5 +1,5 @@
 add_library(olivia STATIC
-    "src/engine/entrypoint.cpp"
+    "src/main.cpp"
     "src/core/log.cpp"
     "src/engine/run.cpp"
     "src/gpu/init.cpp"
@@ -7,8 +7,6 @@ add_library(olivia STATIC
     "src/platform/init.cpp"
     "src/platform/events.cpp"
     "src/platform/accessors.cpp"
-    "src/graphics/init.cpp"
-    "src/graphics/render.cpp"
     "src/time/time.cpp"
 )
 add_library(olivia::olivia ALIAS olivia)
