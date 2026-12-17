@@ -12,6 +12,13 @@ These instructions apply throughout the repository.
 Only perform a code review when the user explicitly requests one.
 Only run tests when the user explicitly requests them.
 
+## Agent scripts
+
+The agent owns and maintains `script/` to reduce token usage. Reuse or extend
+helpers for repeated tasks. Keep output concise and flag omitted results.
+For a compact map of tracked engine and game files, run `.\script\context.ps1`.
+Pass a path fragment to narrow the output, e.g. `.\script\context.ps1 gpu`.
+
 ## Repository layout
 
 - `engine/include/` contains engine headers and `engine/src/` contains implementations.
