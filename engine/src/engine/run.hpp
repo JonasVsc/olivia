@@ -1,6 +1,6 @@
 #pragma once
 
-#include "application.hpp"
+#include <olivia.hpp>
 
 namespace olivia::engine
 {

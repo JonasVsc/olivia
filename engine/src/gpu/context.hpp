@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/types.hpp"
+#include <olivia/result.hpp>
 
 #include <volk.h>
 #include <SDL3/SDL_vulkan.h>

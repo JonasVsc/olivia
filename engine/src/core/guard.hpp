@@ -1,6 +1,6 @@
 #pragma once
 
-#include "types.hpp"
+#include <olivia/result.hpp>
 
 #define guard(expr)                                                                                                                                              \
 	do                                                                                                                                                         \
