@@ -6,11 +6,9 @@
 #include "core/defer.hpp"
 #include "core/log.hpp"
 
-#define VOLK_IMPLEMENTATION
-#include <volk.h>
-
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <cstdlib>
 
 namespace olivia::gpu
 {

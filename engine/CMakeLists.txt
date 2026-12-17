@@ -14,7 +14,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	SDL3::SDL3 
-	volk::volk_headers
+	volk::volk
 )
 
 target_sources(${PROJECT_NAME} PRIVATE "src/core/log.cpp")
