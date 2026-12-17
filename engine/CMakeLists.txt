@@ -17,6 +17,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 	volk::volk_headers
 )
 
+target_sources(${PROJECT_NAME} PRIVATE "src/core/log.cpp")
+
 # TIME
 
 target_sources(${PROJECT_NAME} PRIVATE
