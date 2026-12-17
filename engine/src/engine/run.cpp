@@ -34,7 +34,7 @@ namespace olivia::engine
 
 			if (olivia::platform::is_minimized())
 			{
-				olivia::platform::wait_event();
+				guard(olivia::platform::wait_event());
 				previous = time::now_ns();
 				continue;
 			}

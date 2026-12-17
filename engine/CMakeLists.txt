@@ -4,9 +4,7 @@ add_library(olivia STATIC
     "src/engine/run.cpp"
     "src/gpu/init.cpp"
     "src/gpu/frame.cpp"
-    "src/platform/init.cpp"
-    "src/platform/events.cpp"
-    "src/platform/accessors.cpp"
+    "src/platform/platform.cpp"
     "src/time/time.cpp"
 )
 add_library(olivia::olivia ALIAS olivia)

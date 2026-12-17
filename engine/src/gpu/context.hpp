@@ -3,7 +3,6 @@
 #include <olivia/result.hpp>
 
 #include <volk.h>
-#include <SDL3/SDL_vulkan.h>
 
 constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 2;
 
@@ -41,7 +40,6 @@ namespace olivia::gpu
 
 	struct Context
 	{
-		SDL_Window* window;
 		VkInstance instance;
 		VkSurfaceKHR surface;
 		VkPhysicalDevice physical_device;

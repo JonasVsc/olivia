@@ -1,10 +1,10 @@
 #include "init.hpp"
 #include "context.hpp"
 
-#include "platform/accessors.hpp"
-#include "core/guard.hpp"
 #include "core/defer.hpp"
+#include "core/guard.hpp"
 #include "core/log.hpp"
+#include "platform/platform.hpp"
 
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
@@ -253,8 +253,8 @@ namespace olivia::gpu
 				return extent.width && extent.height ? Success : SkipFrame;
 			}
 
-			int32_t width = 0;
-			int32_t height = 0;
+			int width = 0;
+			int height = 0;
 
 			if (!platform::get_size(width, height))
 				return Error;
@@ -449,10 +449,8 @@ namespace olivia::gpu
 
 		volkLoadInstance(g_context.instance);
 
-		g_context.window = static_cast<SDL_Window*>(platform::get_window());
-
 		VkSurfaceKHR surface;
-		if (!SDL_Vulkan_CreateSurface(g_context.window, g_context.instance, nullptr, &surface))
+		if (!SDL_Vulkan_CreateSurface(platform::get_window(), g_context.instance, nullptr, &surface))
 			return Error;
 		g_context.surface = surface;
 
