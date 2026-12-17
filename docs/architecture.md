@@ -14,16 +14,16 @@ Under `engine/src/`:
 - `platform/platform.*` owns the SDL window, events, quit flag, size and minimized state.
 - `time/time.*` supplies the nanosecond clock. The loop converts elapsed time to seconds.
 - `gpu/init.cpp` handles Vulkan setup, device selection, swapchain recreation, frame resources and teardown.
-- `graphics/init.*` owns GPU lifetime. The engine loop calls `graphics/render.*` for each frame.
+- `graphics/init.*` is reserved for graphics resources. The engine owns GPU lifetime and calls `graphics/render.*` for each frame.
 - `gpu/frame.cpp` handles acquisition, Vulkan 1.3 dynamic rendering, submission and presentation. GPU files share state via `gpu/internal.hpp`.
 - `core/` contains logging, `guard` for early returns and `defer` for scope cleanup.
 
 ## Runtime order
 
-1. Validate init, update and shutdown. Initialize platform, graphics, then game.
+1. Validate init, update and shutdown. Initialize platform, GPU, graphics, then game.
 2. Poll events. Quit exits the loop. While minimized, wait for an event and reset the time baseline.
 3. Update the game, then call `graphics::render()`. It begins the frame, clears to black and ends the frame. It consumes `SkipFrame` at either boundary and propagates errors.
-4. After successful game initialization, cleanup waits for the GPU, shuts down the game, then destroys GPU and platform resources.
+4. After successful game initialization, the engine waits for the GPU, shuts down the game, then destroys graphics, GPU and platform resources in that order.
 
 ## Build wiring
 

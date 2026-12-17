@@ -2,6 +2,7 @@
 
 #include "core/defer.hpp"
 #include "core/guard.hpp"
+#include "gpu/init.hpp"
 #include "graphics/init.hpp"
 #include "graphics/render.hpp"
 #include "platform/platform.hpp"
@@ -17,11 +18,14 @@ namespace olivia::engine
 		guard(olivia::platform::init("olivia", 800, 600));
 		defer(olivia::platform::destroy());
 
+		guard(gpu::init());
+		defer(gpu::destroy());
+
 		guard(graphics::init());
 		defer(graphics::destroy());
 
 		guard(app.init(app.user_data));
-		defer(graphics::wait(), app.shutdown(app.user_data));
+		defer(gpu::wait(), app.shutdown(app.user_data));
 
 		auto previous = time::now_ns();
 

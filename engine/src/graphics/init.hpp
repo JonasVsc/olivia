@@ -8,6 +8,4 @@ namespace olivia::graphics
 
 	void destroy();
 
-	void wait();
-
 } // namespace olivia::graphics
