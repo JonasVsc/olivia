@@ -1,12 +1,26 @@
 # Technology stack for olivia verify (Informative)
 
-Use **C17 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, and **cmark 0.31.2** for the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
+Use **C23 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, and **cmark 0.31.2** for the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
 
-## Why C
+## Language standard
+
+Require C23 without compiler extensions or fallback to an older standard. Apply these [CMake target properties](https://cmake.org/cmake/help/latest/prop_tgt/C_STANDARD.html) to `olivia` and its C test targets. Leave cmark’s own language settings intact.
+
+```cmake
+set_target_properties(olivia PROPERTIES
+    C_STANDARD 23
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF
+)
+```
+
+Use `constexpr` for typed compile-time constants, `static_assert` for invariants, and `nullptr` for null pointers. Mark functions whose results need checking with `[[nodiscard]]` so ignoring a result fails the build under `-Werror`.
+
+## Build performance
 
 We prioritized time from a source edit to a test result. On this Windows x64 machine, the C17 prototype took a median **289 ms** across seven incremental builds and test runs. C++20 with `std::filesystem` took 1,179 ms. Both used Clang 22.1.3 and cmark. The earlier Rust prototype took 524 ms with Cargo and pulldown-cmark.
 
-The prototypes counted links and headings in nine documents. These figures exclude initial setup, formatting, and static analysis. Remeasure with the actual verifier as it grows. C also leaves memory ownership and platform-specific path handling to us. Test UTF-8 paths, cleanup on errors, and repository boundaries explicitly.
+The prototypes counted links and headings in nine documents. These figures predate the switch to C23 and exclude initial setup, formatting, and static analysis. Remeasure with the actual verifier as it grows. C also leaves memory ownership and platform-specific path handling to us. Test UTF-8 paths, cleanup on errors, and repository boundaries explicitly.
 
 ## Parser behavior
 
