@@ -1,32 +1,42 @@
 # Technology stack for olivia verify (Informative)
 
-Use **stable Rust, edition 2024**, for the [documentation verifier](../specs/documentation-verification.md). Cargo builds the `olivia` executable and runs tests. Use **pulldown-cmark 0.13.6** with default features disabled for Markdown parsing. Keep file traversal, path handling, and argument processing in the Rust standard library.
+Use **C17 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, and **cmark 0.31.2** for the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
 
-This gives the factory a native Windows executable it can run offline without starting a build or writing to the checkout. Rust requires a compiler and linker for development. Both worked here with Rust and Cargo 1.100.0 on `x86_64-pc-windows-msvc`.
+## Why C
+
+We prioritized time from a source edit to a test result. On this Windows x64 machine, the C17 prototype took a median **289 ms** across seven incremental builds and test runs. C++20 with `std::filesystem` took 1,179 ms. Both used Clang 22.1.3 and cmark. The earlier Rust prototype took 524 ms with Cargo and pulldown-cmark.
+
+The prototypes counted links and headings in nine documents. These figures exclude initial setup, formatting, and static analysis. Remeasure with the actual verifier as it grows. C also leaves memory ownership and platform-specific path handling to us. Test UTF-8 paths, cleanup on errors, and repository boundaries explicitly.
 
 ## Parser behavior
 
-Use [Parser::into_offset_iter](https://docs.rs/pulldown-cmark/latest/pulldown_cmark/struct.Parser.html#method.into_offset_iter) to pair Markdown events with source byte ranges.
+Link [cmark 0.31.2](https://github.com/commonmark/cmark/releases/tag/0.31.2) statically. Pin the [source archive](https://codeload.github.com/commonmark/cmark/tar.gz/refs/tags/0.31.2) in CMake with SHA-256 `f9bc5ca38bcb0b727f0056100fac4d743e768872e3bacec7746de28f5700d697`. Fetch it at setup only. Run the built executable directly for offline, read-only verification.
 
-- Inspect opening `Link` and `Image` events with `LinkType::Inline`. Use the start offset and a table of line starts to report one-based lines. Code examples produce no link events.
-- Keep the source text for diagnostics. The event range covers the full link or image, and the parser can decode its destination. For example, `a&amp;b.png` becomes `a&b.png` in `dest_url`. Extract the original destination from the source range when reporting an error.
-- Check the source marker of each `Heading` event. The parser also recognizes underlined headings, which the specification excludes. Use the visible inline text of accepted headings and apply Olivia’s anchor and duplicate rules.
+- Visit link, image, and heading nodes on entry. Use `cmark_node_get_start_line` for one-based diagnostics. Links inside code do not produce link nodes.
+- Keep the Markdown source. Check the node’s source span for inline syntax and preserve the original destination for diagnostics. For example, `cmark_node_get_url` decodes `a&amp;b.png` to `a&b.png`.
+- Check the heading marker in the source to exclude underlined headings. Apply Olivia’s anchor rules to the visible text.
 
-## Build and test
+## Windows setup
 
-When creating the CLI, add the dependency below to `Cargo.toml`, generate `Cargo.lock` with `cargo generate-lockfile`, and commit both files.
+Use an x64 Visual Studio Developer PowerShell with LLVM, CMake, and Ninja on `PATH`. The bundled LLVM tools are under `$env:VSINSTALLDIR\VC\Tools\Llvm\x64\bin`. cmark’s CMake project detects both C and C++ compilers.
 
-```toml
-[dependencies]
-pulldown-cmark = { version = "0.13.6", default-features = false }
-```
-
-After that initial setup, run these commands from the repository root. Only the dependency fetch needs network access when the cache is empty. [Cargo’s frozen mode](https://doc.rust-lang.org/cargo/commands/cargo-build.html) keeps the build and tests offline with the recorded dependency versions.
+Once the CLI project exists, configure it from the repository root.
 
 ```powershell
-cargo fetch --locked
-cargo build --frozen
-cargo test --frozen
+cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 ```
 
-Use Rust’s built-in test harness for unit tests and Cargo integration tests. Run the compiled CLI against the [acceptance cases](../specs/documentation-verification.md#acceptance-cases) in temporary directories and assert exit status and diagnostics. Once implemented, run `.\target\debug\olivia.exe verify` directly on the repository.
+## Verification checks
+
+Compile Olivia’s targets with `-Wall -Wextra -Wpedantic -Werror`. Keep these flags local to Olivia. During edits, build incrementally and run focused tests. Before committing C changes, run all tests and both Clang checks. Any failure blocks the commit and push.
+
+```powershell
+cmake --build build
+ctest --test-dir build --no-tests=error --output-on-failure
+clang-format --dry-run --Werror src/main.c
+clang-tidy -p build src/main.c
+```
+
+Replace `src/main.c` with the changed Olivia sources. Check changed headers with [clang-format](../../.clang-format) and run [clang-tidy](../../.clang-tidy) on the translation units that include them. Skip third-party and generated files. Static analysis took a median 330 ms for one C file in the probe, so keep it outside the frequent edit-and-test cycle.
+
+Use CTest to run the [acceptance cases](../specs/documentation-verification.md#acceptance-cases) in temporary directories and assert exit status and diagnostics. For memory and buffer changes, repeat the tests in a separate AddressSanitizer build. Use `build-asan`, `RelWithDebInfo`, and `'-DCMAKE_C_FLAGS=-fsanitize=address -fno-omit-frame-pointer'` with the Clang runtime directory on `PATH`.

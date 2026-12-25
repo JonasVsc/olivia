@@ -2,13 +2,13 @@
 
 ## Current handoff
 
-The [stack decision](docs/decisions/verification-stack.md) selects Rust 2024, pulldown-cmark 0.13.6, and Cargo’s built-in test runner for [documentation verification](docs/specs/documentation-verification.md).
+The [stack decision](docs/decisions/verification-stack.md) selects C17, Clang, CMake, Ninja, CTest, and cmark for [documentation verification](docs/specs/documentation-verification.md). The repository now includes formatting and static analysis settings. The CLI is still pending.
 
-An isolated Windows build and two offline tests confirmed link and image source ranges, line numbers, heading styles, and code exclusion. Preserve the source for diagnostics because the parser decodes some destinations. The repository has no CLI yet.
+Temporary Windows prototypes confirmed that C had the shortest edit-to-test cycle. Checked cmark source positions and code exclusion. Verified that both Clang checks rejected violations and passed after fixes. The C probe also passed under AddressSanitizer.
 
 ## Next task
 
-Implement local path verification for `olivia verify`. Create the Cargo binary and lockfile, ignore build output, and test the [two-file example](docs/specs/documentation-verification.md#acceptance-cases). The original files should pass. Deleting the guide should fail with both missing targets at `README.md` lines 2 and 3. Restoring it without staging should pass again.
+Implement local path verification for `olivia verify`. Create the CMake target with the pinned cmark dependency, ignore build output, and register the [two-file example](docs/specs/documentation-verification.md#acceptance-cases) with CTest. The original files should pass. Deleting the guide should fail with both missing targets at `README.md` lines 2 and 3. Restoring it without staging should pass again.
 
 ## Later iterations
 
