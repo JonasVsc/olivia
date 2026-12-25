@@ -1,0 +1,106 @@
+cmake_minimum_required(VERSION 3.28)
+
+# Give each invocation a fresh working tree without a Git index.
+string(RANDOM LENGTH 12 nonce)
+set(root "${CMAKE_CURRENT_BINARY_DIR}/verify-${nonce}")
+file(MAKE_DIRECTORY "${root}")
+
+function(verify expected_status expected_errors)
+    execute_process(COMMAND "${OLIVIA}" verify WORKING_DIRECTORY "${root}"
+        RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE errors
+        ENCODING UTF-8 TIMEOUT 10)
+    if(NOT "${status}" STREQUAL "${expected_status}" OR
+       NOT "${errors}" STREQUAL "${expected_errors}")
+        message(FATAL_ERROR "Expected exit ${expected_status} with [${expected_errors}]. Got ${status} with [${errors}] and [${output}] in ${root}")
+    endif()
+endfunction()
+
+if(SCENARIO STREQUAL "guide")
+    # The same checkout must reflect a deletion and restoration without staging.
+    set(guide "## Run checks\n[Home](../README.md)\n[This section](#run-checks)\n")
+    file(WRITE "${root}/README.md" [=[# Olivia
+[Run checks](docs/guide.md#run-checks)
+[Guide](docs/guide.md)
+]=])
+    file(WRITE "${root}/docs/guide.md" "${guide}")
+    verify(0 "")
+    file(REMOVE "${root}/docs/guide.md")
+    verify(1 [=[README.md:2: missing target 'docs/guide.md#run-checks'
+README.md:3: missing target 'docs/guide.md'
+Verification failed.
+]=])
+    file(WRITE "${root}/docs/guide.md" "${guide}")
+    verify(0 "")
+elseif(SCENARIO STREQUAL "paths")
+    file(WRITE "${root}/Home.md" "[Docs](docs/)\n")
+    file(WRITE "${root}/assets/café image.png" "")
+    file(WRITE "${root}/other/ignored.md" "[Outside scope](missing)")
+    file(WRITE "${root}/docs/深入/guide.md" [=[# Guide
+[Home](/Home.md)
+[Relative](../../Home.md?view=1#home)
+![Encoded](/assets/caf%C3%A9%20image.png)
+![Local](<../../assets/café image.png> "example")
+[Parent](../)
+]=])
+    verify(0 "")
+    file(APPEND "${root}/docs/深入/guide.md" "![Lost](missing.png)\n")
+    verify(1 "docs/深入/guide.md:7: missing target 'missing.png'\nVerification failed.\n")
+elseif(SCENARIO STREQUAL "syntax")
+    file(WRITE "${root}/notes.md" [=[`[Example](bad.md)`
+
+~~~markdown
+![Example](bad.png)
+~~~
+
+[Web](https://example.invalid/) [Mail](mailto:user@example.invalid)
+[Share](//example.invalid/file) [Other](custom+scheme:example)
+]=])
+    verify(0 "")
+    # Keep the original destination in errors, even after entity decoding.
+    file(APPEND "${root}/notes.md" "É [link](a&amp;b.md \"title\") ![alt](<bad image.png>)\n")
+    verify(1 [=[notes.md:9: missing target 'a&amp;b.md'
+notes.md:9: missing target 'bad image.png'
+Verification failed.
+]=])
+elseif(SCENARIO STREQUAL "positions")
+    # cmark strips a UTF-8 BOM and reports wrapped labels on their closing line.
+    string(ASCII 239 187 191 bom)
+    file(WRITE "${root}/notes.md" "${bom}[bad](x)\n")
+    file(APPEND "${root}/notes.md" [=[
+
+[broken
+label](multi.md)
+
+[other](
+missing.md
+)
+[foo](bad.md)
+
+[example](absent.md "a ](b) text")
+]=])
+    verify(1 [=[notes.md:1: missing target 'x'
+notes.md:3: missing target 'multi.md'
+notes.md:6: missing target 'missing.md'
+notes.md:9: missing target 'bad.md'
+notes.md:11: missing target 'absent.md'
+Verification failed.
+]=])
+elseif(SCENARIO STREQUAL "boundaries")
+    file(WRITE "${root}/README.md" [=[[Outside](../)
+[Encoded](%2E%2E%2F)
+[Root escape](/../)
+[File as directory](README.md/)
+[Null byte](README.md%00.txt)
+]=])
+    verify(1 [=[README.md:1: path outside repository '../'
+README.md:2: path outside repository '%2E%2E%2F'
+README.md:3: path outside repository '/../'
+README.md:4: expected directory 'README.md/'
+README.md:5: invalid local path 'README.md%00.txt'
+Verification failed.
+]=])
+else()
+    message(FATAL_ERROR "Unknown scenario ${SCENARIO}")
+endif()
+
+file(REMOVE_RECURSE "${root}")

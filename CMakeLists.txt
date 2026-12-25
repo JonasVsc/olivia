@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.28)
+project(olivia LANGUAGES C CXX)
+
+include(FetchContent)
+include(CTest)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+function(add_markdown_parser)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_TESTING OFF)
+    FetchContent_Declare(cmark
+        URL https://codeload.github.com/commonmark/cmark/tar.gz/refs/tags/0.31.2
+        URL_HASH SHA256=f9bc5ca38bcb0b727f0056100fac4d743e768872e3bacec7746de28f5700d697
+        SYSTEM EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(cmark)
+endfunction()
+
+add_markdown_parser()
+add_executable(olivia src/main.c src/markdown.c src/files.c)
+set_target_properties(olivia PROPERTIES
+    C_STANDARD 23
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF
+)
+target_compile_options(olivia PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_link_libraries(olivia PRIVATE cmark)
+
+if(BUILD_TESTING)
+    foreach(scenario IN ITEMS guide paths syntax positions boundaries)
+        add_test(NAME verify.${scenario} COMMAND "${CMAKE_COMMAND}"
+            "-DOLIVIA=$<TARGET_FILE:olivia>" "-DSCENARIO=${scenario}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/verify.cmake")
+    endforeach()
+endif()
