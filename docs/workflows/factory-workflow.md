@@ -1,15 +1,15 @@
 # Building Olivia (Informative)
 
-Olivia is a software factory in development. We use [Geoffrey Huntley's Ralph technique](https://ghuntley.com/ralph/) to build it one task at a time. Start each iteration in a fresh chat in this repository. A sufficient opening prompt is “Continue Olivia for one iteration.”
+Olivia is a software factory in development. We use [Ralph for Olivia](ralph.md) to build it one task at a time. Start each iteration in a fresh chat in this repository. A sufficient opening prompt is “Continue Olivia for one iteration.”
 
 ## Working direction
 
-The [Olivia Specification](specs/README.md) defines the goal of a self-hosting software factory. Begin with manual iterations in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The implementation language and architecture remain open.
+The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Begin with manual iterations in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The implementation language and architecture remain open.
 
 ## Run one iteration
 
-1. Read [the plan](../PLAN.md). Follow the user's current request first. Otherwise choose the most important unblocked task. Check the relevant specifications, implementation, tests, and working tree before deciding what is missing.
-2. For specification work, follow [Document Conventions](document-conventions.md). Keep confirmed requirements in [the specifications](specs/). Record proposals and unresolved decisions in the plan. Ask a focused question if a missing decision blocks the task.
+1. Read [the plan](../../PLAN.md). Follow the user's current request first. Otherwise choose the most important unblocked task. Check the relevant specifications, implementation, tests, and working tree before deciding what is missing.
+2. For specification work, follow [Document Conventions](../conventions/document-conventions.md). Keep confirmed requirements in [the specifications](../specs/). Record proposals and unresolved decisions in the plan. Ask a focused question if a missing decision blocks the task.
 3. Complete just the selected task. A planning iteration compares the specifications with the repository and updates the plan. An implementation iteration includes the focused tests needed to demonstrate the selected behavior. Record unrelated discoveries for later.
 4. Check the result against the task's acceptance criteria. For documentation, check links and consistency. For code, run relevant tests and available build checks. If a check fails, fix it within the task or leave the task open with the failure recorded.
 5. When edits are allowed, refresh the handoff in the plan with the outcome, verification evidence, blockers, and next suggested task. Report the result and stop. For read-only requests, give the handoff in chat.
