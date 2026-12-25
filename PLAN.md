@@ -2,9 +2,9 @@
 
 ## Current handoff
 
-The [iteration guide](docs/workflows/factory-workflow.md) and [Ralph summary](docs/workflows/ralph.md) now share the workflows folder. Writing conventions have their own folder, and the [Olivia Specification](docs/specs/README.md) remains under `docs/specs/`.
+The [factory workflow](docs/workflows/factory-workflow.md#commit-and-push) now directs agents to automatically commit and push each successful iteration with changes. Include the handoff in the same [Conventional Commit](docs/conventions/conventional-commits.md) as the task.
 
-Verified that all local Markdown links resolve and no references to the old paths remain. The first concrete use case remains open.
+Verified local links and checked that the task index, workflow, and Ralph guide agree on when to commit and push. The first concrete use case remains open.
 
 ## Next task
 

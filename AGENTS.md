@@ -4,5 +4,6 @@ Start with the task index below. Read only the guidance that applies to your tas
 
 ## Task index
 
-- **Software factory** — When asked to continue Olivia, run an iteration, or build the factory, read the [iteration guide](docs/workflows/factory-workflow.md) and [current plan](PLAN.md). Complete one task per iteration, update the handoff, then stop.
+- **Software factory** — When asked to continue Olivia, run an iteration, or build the factory, read the [iteration guide](docs/workflows/factory-workflow.md) and [current plan](PLAN.md). Complete one task, verify it, and update the handoff. Automatically commit and push successful iterations with changes as described in the guide, then stop.
 - **Documentation** — Follow [Document Conventions](docs/conventions/document-conventions.md) when writing or editing documentation or interpreting the Specification.
+- **Commits** — Follow [Conventional Commits](docs/conventions/conventional-commits.md) when writing, suggesting, or reviewing commit messages.

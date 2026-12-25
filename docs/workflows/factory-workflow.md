@@ -12,9 +12,19 @@ The [Olivia Specification](../specs/README.md) defines the goal of a self-hostin
 2. For specification work, follow [Document Conventions](../conventions/document-conventions.md). Keep confirmed requirements in [the specifications](../specs/). Record proposals and unresolved decisions in the plan. Ask a focused question if a missing decision blocks the task.
 3. Complete just the selected task. A planning iteration compares the specifications with the repository and updates the plan. An implementation iteration includes the focused tests needed to demonstrate the selected behavior. Record unrelated discoveries for later.
 4. Check the result against the task's acceptance criteria. For documentation, check links and consistency. For code, run relevant tests and available build checks. If a check fails, fix it within the task or leave the task open with the failure recorded.
-5. When edits are allowed, refresh the handoff in the plan with the outcome, verification evidence, blockers, and next suggested task. Report the result and stop. For read-only requests, give the handoff in chat.
+5. When edits are allowed, refresh the handoff in the plan with the outcome, verification evidence, blockers, and next suggested task. For read-only requests, give the handoff in chat.
+6. Automatically commit and push each successful iteration with changes using the steps below. Report the result and stop.
 
 Keep the plan short and replace stale information. If the plan drifts, reconstruct it from the specifications and repository.
+
+## Commit and push
+
+Skip Git writes for read-only requests, incomplete work, failed checks, or iterations with no changes. Respect any explicit limits the user sets on committing or pushing.
+
+1. Review the working tree and index. Stage only the verified task changes and the updated `PLAN.md`. Check the staged diff and run `git diff --cached --check`. Preserve unrelated work, including any changes already staged.
+2. Create one commit following [Conventional Commits](../conventions/conventional-commits.md). Describe the task's outcome.
+3. Push the commit to the current branch's upstream. For Olivia's `master` branch without an upstream, use `origin/master`. If the destination is unclear or the push would include unrelated commits, keep the commit local and report the blocker. Never force-push.
+4. Verify the remote branch contains the commit. Report its short hash and destination. If a Git step fails, stop and report the failure. If the commit exists locally, retry the push with that commit once the issue is resolved.
 
 ## Learn from recurring mistakes
 
