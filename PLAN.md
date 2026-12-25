@@ -2,13 +2,17 @@
 
 ## Current handoff
 
-The [factory workflow](docs/workflows/factory-workflow.md#commit-and-push) now directs agents to automatically commit and push each successful iteration with changes. Include the handoff in the same [Conventional Commit](docs/conventions/conventional-commits.md) as the task.
+Olivia’s first use case is [documentation verification](docs/specs/documentation-verification.md). The specification defines the inputs, diagnostics, exit status, and [acceptance cases](docs/specs/documentation-verification.md#acceptance-cases) for `olivia verify`.
 
-Verified local links and checked that the task index, workflow, and Ralph guide agree on when to commit and push. The first concrete use case remains open.
+Checked the documentation links and reviewed the expected failures against the example files. The command is specified but has no implementation yet.
 
 ## Next task
 
-Define the first observable outcome of the software factory with the user. Start by asking “What should someone give Olivia on its first run, and what should they get back?”
+Select and record the implementation language, Markdown parser, and test runner for `olivia verify`. Check what runs in this repository’s Windows environment and how the parser exposes link locations and headings. Record the choice, rationale, and commands needed to build and test the verifier.
 
-This task is complete when one concrete input, expected output, and observable pass/fail check are agreed and recorded in the specification. Follow [Document Conventions](docs/conventions/document-conventions.md). Leave implementation for a later iteration.
+## Later iterations
+
+1. Implement the command and test local paths against the two-file example, including missing targets.
+2. Add heading checks and cover the remaining acceptance cases.
+3. Run the verifier on Olivia itself and add it to the [factory workflow](docs/workflows/factory-workflow.md) before commit and push.
 

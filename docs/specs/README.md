@@ -5,3 +5,7 @@
 Olivia is a self-hosting software factory. Given a product specification, Olivia **must** be able to autonomously build, verify, maintain, and evolve the software it describes.
 
 Olivia **must** support its own development through the same process it uses for other software products.
+
+## First use case
+
+Olivia **must** [verify its own Markdown documentation](documentation-verification.md) so a broken local link can block an iteration before commit and push.
