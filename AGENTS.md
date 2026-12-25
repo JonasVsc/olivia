@@ -1,0 +1,8 @@
+# Working on Olivia
+
+Start with the task index below. Read only the guidance that applies to your task, then inspect the files you need to change. Follow local conventions and verify your changes before finishing.
+
+## Task index
+
+- **Software factory** — When asked to continue Olivia, run an iteration, or build the factory, read the [iteration guide](docs/factory-workflow.md) and [current plan](PLAN.md). Complete one task per iteration, update the handoff, then stop.
+- **Documentation** — Follow [Document Conventions](docs/document-conventions.md) when writing or editing documentation or interpreting the Specification.
