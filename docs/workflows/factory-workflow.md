@@ -4,7 +4,7 @@ Olivia is a software factory in development. We use [Ralph for Olivia](ralph.md)
 
 ## Working direction
 
-The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Begin with manual iterations in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The implementation language and architecture remain open.
+The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Begin with manual iterations in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The [stack decision](../decisions/verification-stack.md) applies to `olivia verify`. The wider factory architecture remains open.
 
 ## Run one iteration
 
