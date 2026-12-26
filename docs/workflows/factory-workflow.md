@@ -47,7 +47,9 @@ Use the [build environment](../decisions/verification-stack.md#windows-setup). F
 cmake -P tools/candidate.cmake
 ```
 
-The [candidate command](../../tools/candidate.cmake) checks out the staged tree using a private index and runs its [check script](../../tools/check.cmake) in a temporary directory. For Olivia this builds the verifier, scans documentation, runs CTest and checks formatting and static analysis. Keep required dependencies outside the temporary checkout and declare all checks in the staged script. Use trusted sources and a single writer per checkout. This isolates file versions, without sandboxing the commands.
+The [candidate command](../../tools/candidate.cmake) checks out the staged tree using a private index. Before any build can generate missing targets, it runs the checkout's existing `build/olivia verify` on that temporary snapshot. Published assessments with a check script use the [same check](../../tools/checkout.cmake). Keep the verifier available in the repository you are assessing, including for a [separate product](run.md#agent-procedure).
+
+The candidate then runs its [check script](../../tools/check.cmake) in the temporary directory. For Olivia this builds the candidate verifier, scans documentation again, runs CTest and checks formatting and static analysis. Keep required dependencies outside the temporary checkout and declare all product checks in the staged script. Use trusted sources and a single writer per checkout. This isolates file versions, without sandboxing the commands.
 
 On success the command prints `Verified <base> <tree>` and records that pair in the worktree's Git directory. Give the reviewer those IDs and check results. A failed run invalidates earlier evidence. If either ID changes, repeat verification and review. Keep the checkout and verification record for any push-only retry.
 

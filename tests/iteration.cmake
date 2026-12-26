@@ -90,9 +90,30 @@ publish("Independent review required" "${message}" "-DREVIEW=CHANGES REQUESTED $
 publish("does not match" "${message}" "-DREVIEW=APPROVED ${staged} ${staged}")
 expect_local_and_remote("${base}" "${base}")
 
+# Native tests ignore documentation. A working-only guide must not satisfy
+# a staged link or leave any receipt usable until we verify again.
+verify_candidate("success")
+file(WRITE "${repo}/quickstart.md" "[Guide](guide.md)\n")
+file(WRITE "${repo}/guide.md" "# Guide\n")
+git(_ add quickstart.md)
+verify_candidate("quickstart[.]md:1: missing target 'guide[.]md'")
+file(READ "${repo}/.git/olivia-verified" evidence)
+if(NOT evidence STREQUAL "")
+    message(FATAL_ERROR "Broken documentation retained verification evidence")
+endif()
+git(_ add guide.md)
+verify_candidate("success")
+git(_ restore --staged --worktree quickstart.md guide.md)
+expect_local_and_remote("${base}" "${base}")
+
+# An absent prerequisite must fail by name even if native tests pass.
+file(RENAME "${repo}/build" "${repo}/unavailable")
+verify_candidate("build/olivia verify")
+file(RENAME "${repo}/unavailable" "${repo}/build")
+verify_candidate("success")
+
 # Git normally skips missing hooks. Losing either check must prevent even
 # the local commit so an incomplete checkout cannot silently publish.
-verify_candidate("success")
 file(RENAME "${repo}/.githooks/pre-push" "${repo}/disabled")
 publish("Missing publication hook pre-push" "${message}" "${review}")
 expect_local_and_remote("${base}" "${base}")

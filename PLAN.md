@@ -2,10 +2,10 @@
 
 ## Current handoff
 
-The [product development requirements](docs/specs/product-development.md) now cover initialization, product documentation, environment independence, continuous improvement across repositories and game delivery. Checked consistency with [one iteration](docs/specs/iteration.md) and [factory readiness](docs/specs/factory-readiness.md), plus local paths and headings.
+Two separate products exposed a [candidate verification](docs/workflows/factory-workflow.md#verify-the-candidate) gap. Native tests passed with a link to a working-only document. The isolated check issued a receipt even though the archive failed verification. Both publication hooks remained active.
 
-The [earlier report](docs/reports/factory-readiness.md) covers a CLI and self-hosting in separate runs. The [new demonstration cases](docs/specs/product-development.md#game-development-readiness) remain open. No blocker for starting a disposable game. The operator's real product is out of scope.
+The [regression](tests/iteration.cmake) reproduced the receipt. The shared checkout now verifies links before running native checks. Focused iteration and run tests passed. The first disposable game delivery and fresh offline play checks passed without factory write access. An authorized follow-up is paused with unfinished product changes and a private handoff in the product checkout.
 
 ## Next task
 
-Start a disposable game from `SPEC.md` using the [bounded run](docs/workflows/run.md). Check the first gaps against the live workflow. Prioritize preserving and resuming product work across a separately authorized factory improvement. Record evidence by case as work proceeds. Keep the game and its documentation in their own repository.
+Confirm the published revision, replay the original failure and check the [shared run budget](docs/specs/product-development.md#continuous-improvement-across-repositories) before continuing the pending product. Keep both original starts and count work in both repositories. No known blocker. The [demonstration report](docs/specs/product-development.md#game-development-readiness) remains open.
