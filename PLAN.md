@@ -2,9 +2,9 @@
 
 ## Current handoff
 
-[One factory iteration](docs/specs/iteration.md) now defines the publication outcome. Use the [publication command](docs/workflows/factory-workflow.md#commit-and-push) with the independent reviewer’s approval line. It checks the reviewed base and tree, publishes one commit, and supports a push-only retry. The agent still obtains the verdict and runs the task’s checks.
+The [factory readiness criteria](docs/specs/factory-readiness.md) now define delivery, recovery and self-hosting demonstrations. Checked the criteria against [one iteration](docs/specs/iteration.md), rebuilt the verifier and verified local links and headings. No blocker for the next task.
 
-Before the fix, Git accepted an unreviewed handoff edit at both commit and push. All nine CTest scenarios now pass, including [stale approval, failed verification and retry](tests/iteration.cmake) against a local remote. The build, repository scan and both Clang checks passed.
+The [publication command](docs/workflows/factory-workflow.md#commit-and-push) checks the reviewed base and tree. Isolated build and test verification, automatic reassessment, recovery and all readiness demonstrations remain open. Record evidence by requirement as the factory develops. Use disposable repositories and local remotes for the test product and failure cases.
 
 ## Next task
 
