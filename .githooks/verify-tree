@@ -1,5 +1,14 @@
 verifier="$PWD/build/olivia"
 
+# The factory passes the review for this invocation only. Compare the full
+# object IDs from Git without interpreting any reviewer text as a revision.
+require_review() {
+    if [ "$OLIVIA_REVIEW" != "APPROVED $1" ]; then
+        echo "Publication does not match the independent review." >&2
+        exit 1
+    fi
+}
+
 verify_working_files() {
     if [ ! -x "$verifier" ]; then
         echo "Cannot run build/olivia. Build the verifier before publishing." >&2

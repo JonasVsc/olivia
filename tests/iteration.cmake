@@ -1,0 +1,128 @@
+# Run the factory entry point against the same isolated checkout and remote
+# as the individual hook tests. A failed operation must explain the blocker.
+function(publish expected)
+    execute_process(COMMAND "${CMAKE_COMMAND}" ${ARGN}
+        -P "${CMAKE_CURRENT_LIST_DIR}/../tools/publish.cmake"
+        WORKING_DIRECTORY "${repo}" RESULT_VARIABLE status
+        OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 30)
+    if(expected STREQUAL "success")
+        if(NOT status STREQUAL "0")
+            message(FATAL_ERROR "Publication failed. ${errors} ${output}")
+        endif()
+    elseif(NOT status MATCHES "^[1-9][0-9]*$" OR NOT errors MATCHES "${expected}")
+        message(FATAL_ERROR "Expected ${expected}, got ${status}. ${errors} ${output}")
+    endif()
+endfunction()
+
+function(expect_local_and_remote local_commit remote_commit)
+    git(head rev-parse HEAD)
+    git(tip --git-dir=${remote} rev-parse refs/heads/main)
+    git(index write-tree)
+    if(NOT head STREQUAL local_commit OR NOT tip STREQUAL remote_commit OR
+       NOT index STREQUAL staged)
+        message(FATAL_ERROR "Unexpected HEAD ${head}, remote ${tip}, or index ${index}")
+    endif()
+endfunction()
+
+git(_ branch --set-upstream-to=origin/main main)
+# Normalize CMake's native newlines just as a text checkout does on Windows.
+git(_ config core.autocrlf input)
+file(WRITE "${repo}/PLAN.md" "Reviewed handoff\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+set(message "-DMESSAGE=docs: update handoff")
+set(review "-DREVIEW=APPROVED ${base} ${staged}")
+
+# A missing or negative verdict and a stale base cannot authorize even a
+# valid staged tree. Neither branch nor the index may move.
+publish("Independent review required" "${message}")
+publish("Independent review required" "${message}" "-DREVIEW=CHANGES REQUESTED ${base} ${staged}")
+publish("does not match" "${message}" "-DREVIEW=APPROVED ${staged} ${staged}")
+expect_local_and_remote("${base}" "${base}")
+
+# Git normally skips missing hooks. Losing either check must prevent even
+# the local commit so an incomplete checkout cannot silently publish.
+file(RENAME "${repo}/.githooks/pre-push" "${repo}/disabled")
+publish("Missing publication hook pre-push" "${message}" "${review}")
+expect_local_and_remote("${base}" "${base}")
+file(RENAME "${repo}/disabled" "${repo}/.githooks/pre-push")
+
+# Verification still has veto power when the pair matches the review.
+file(WRITE "${repo}/draft.md" "[Missing](lost.md)\n")
+publish("missing target" "${message}" "${review}")
+expect_local_and_remote("${base}" "${base}")
+file(REMOVE "${repo}/draft.md")
+
+# A valid edit after approval invalidates that review. A fresh approval
+# covers exactly the new tree and permits a single commit and push.
+file(APPEND "${repo}/PLAN.md" "Revised after review\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+publish("does not match" "${message}" "${review}")
+expect_local_and_remote("${base}" "${base}")
+set(review "-DREVIEW=APPROVED ${base} ${staged}")
+publish("success" "${message}" "${review}")
+git(published rev-parse HEAD)
+git(pair show -s "--format=%P %T" HEAD)
+if(NOT pair STREQUAL "${base} ${staged}")
+    message(FATAL_ERROR "Published a different parent or tree")
+endif()
+expect_local_and_remote("${published}" "${published}")
+
+# With no destination on main, retain exactly one local commit. A retry
+# must prove its parent and tree again and never create another commit.
+git(_ branch --unset-upstream)
+file(APPEND "${repo}/PLAN.md" "Next iteration\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+set(retry "-DREVIEW=APPROVED ${published} ${staged}")
+publish("No unambiguous upstream" "${message}" "${retry}")
+git(local rev-parse HEAD)
+if(local STREQUAL published)
+    message(FATAL_ERROR "Expected a local commit awaiting a push")
+endif()
+expect_local_and_remote("${local}" "${published}")
+git(_ branch --set-upstream-to=origin/main main)
+publish("does not match" -DPUSH_ONLY=ON "${review}")
+expect_local_and_remote("${local}" "${published}")
+publish("success" -DPUSH_ONLY=ON "${retry}")
+expect_local_and_remote("${local}" "${local}")
+
+# Olivia's master fallback cannot push an earlier unpublished commit.
+# Once the remote has the reviewed base, push only to origin/master.
+git(_ branch --unset-upstream)
+git(_ branch -m master)
+git(_ --git-dir=${remote} update-ref refs/heads/master "${published}")
+file(APPEND "${repo}/PLAN.md" "Master handoff\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+set(fallback "-DREVIEW=APPROVED ${local} ${staged}")
+publish("Remote tip is not the reviewed base" "${message}" "${fallback}")
+git(master rev-parse HEAD)
+git(tip --git-dir=${remote} rev-parse refs/heads/master)
+if(NOT tip STREQUAL published)
+    message(FATAL_ERROR "Advanced master over an unrelated commit")
+endif()
+git(_ --git-dir=${remote} update-ref refs/heads/master "${local}")
+
+# Even with a matching origin/master, an explicitly configured but unmapped
+# upstream or multiple merge branches must not select that fallback.
+git(_ remote add -t other alternate "${root}/alternate.git")
+git(_ config branch.master.remote alternate)
+git(_ config branch.master.merge refs/heads/master)
+publish("No unambiguous upstream" -DPUSH_ONLY=ON "${fallback}")
+git(_ config branch.master.remote origin)
+git(_ config --add branch.master.merge refs/heads/main)
+publish("No unambiguous upstream" -DPUSH_ONLY=ON "${fallback}")
+git(tip --git-dir=${remote} rev-parse refs/heads/master)
+if(NOT tip STREQUAL local)
+    message(FATAL_ERROR "Ambiguous configuration published to origin/master")
+endif()
+git(_ config --unset-all branch.master.merge)
+git(_ config --unset-all branch.master.remote)
+publish("success" -DPUSH_ONLY=ON "${fallback}")
+git(tip --git-dir=${remote} rev-parse refs/heads/master)
+if(NOT tip STREQUAL master)
+    message(FATAL_ERROR "Failed to publish the approved commit to master")
+endif()
+expect_local_and_remote("${master}" "${local}")

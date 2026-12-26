@@ -5,4 +5,8 @@ set -eu
 # Git supplies the index for this commit, including partial commits.
 verify_working_files
 tree=$(git write-tree)
+if [ "${OLIVIA_REVIEW+x}" = x ]; then
+    base=$(git rev-parse --verify HEAD)
+    require_review "$base $tree"
+fi
 verify_tree "$tree"

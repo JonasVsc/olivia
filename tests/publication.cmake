@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.28)
 # repository, index, signing preferences or hooks.
 foreach(var IN ITEMS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
         GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS
-        GIT_CONFIG_COUNT GIT_TEMPLATE_DIR)
+        GIT_CONFIG_COUNT GIT_TEMPLATE_DIR OLIVIA_REVIEW)
     unset(ENV{${var}})
 endforeach()
 string(RANDOM LENGTH 12 nonce)
@@ -52,6 +52,37 @@ git(base rev-parse HEAD)
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../.githooks" DESTINATION "${repo}")
 git(_ config --local core.hooksPath .githooks)
 file(COPY "${OLIVIA}" DESTINATION "${repo}/build")
+
+if(ACTION STREQUAL "iteration")
+    include("${CMAKE_CURRENT_LIST_DIR}/iteration.cmake")
+    file(REMOVE_RECURSE "${root}")
+    return()
+endif()
+
+# A valid edit to the handoff after review changes the approved tree.
+# Even when the documentation passes, neither Git operation may publish it.
+file(WRITE "${repo}/PLAN.md" "Reviewed handoff\n")
+git(_ add PLAN.md)
+git(reviewed write-tree)
+set(ENV{OLIVIA_REVIEW} "APPROVED ${base} ${reviewed}")
+file(APPEND "${repo}/PLAN.md" "Unreviewed change\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+if(ACTION STREQUAL "commit")
+    expect_blocked("does not match the independent review" commit -m "Publish changed handoff")
+else()
+    git(changed commit-tree "${staged}" -p "${base}" -m "Changed handoff")
+    expect_blocked("does not match the independent review" push origin "${changed}:refs/heads/main")
+
+    # An identical tree on another parent lacks approval. Even fresh
+    # approval for that pair cannot include an earlier unpublished commit.
+    git(extra commit-tree "${reviewed}" -p "${changed}" -m "Different parent")
+    expect_blocked("does not match the independent review" push origin "${extra}:refs/heads/main")
+    set(ENV{OLIVIA_REVIEW} "APPROVED ${changed} ${reviewed}")
+    expect_blocked("Remote tip is not the reviewed base" push origin "${extra}:refs/heads/main")
+endif()
+unset(ENV{OLIVIA_REVIEW})
+git(_ restore --staged --worktree PLAN.md)
 
 # Rename a linked heading, then restore only the working file. A local
 # repair must not allow the staged rename or an existing bad commit through.

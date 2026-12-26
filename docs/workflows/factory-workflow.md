@@ -4,7 +4,7 @@ Olivia is a software factory in development. We use [Ralph for Olivia](ralph.md)
 
 ## Working direction
 
-The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Begin with manual iterations in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The [stack decision](../decisions/verification-stack.md) applies to `olivia verify`. The wider factory architecture remains open.
+The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Follow the [one-iteration requirements](../specs/iteration.md) manually in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The [stack decision](../decisions/verification-stack.md) applies to `olivia verify`. The wider factory architecture remains open.
 
 ## Run one iteration
 
@@ -21,7 +21,7 @@ Keep the plan short and replace stale information. If the plan drifts, reconstru
 
 Ask a separate agent that did not contribute to the changes to review them in a fresh context. Give it the task, relevant specifications, acceptance criteria, verification results, and exact diff including the handoff. The reviewer works read-only and returns its verdict to the implementing agent.
 
-The reviewer checks scope, correctness, regressions, missing tests, edge cases, unnecessary complexity, and any weakening of verification. For C changes, also check memory safety and resource cleanup. Request an explicit `APPROVED` or `CHANGES REQUESTED` verdict for the reviewed diff, with file locations and actionable findings for any blockers.
+The reviewer checks scope, correctness, regressions, missing tests, edge cases, unnecessary complexity, and any weakening of verification. For C changes, also check memory safety and resource cleanup. Ask the reviewer to return `APPROVED <base> <tree>` with both full object IDs or `CHANGES REQUESTED` with file locations and actionable findings for any blockers.
 
 The implementing agent resolves findings, reruns the relevant checks, and requests another independent review of the updated diff. Self-review and passing tests cannot substitute for approval. If no independent reviewer is available or approval is missing, stop and report the blocker without committing or pushing.
 
@@ -47,10 +47,18 @@ Rebuild the verifier and confirm [both documentation hooks](#enable-documentatio
 
 1. Review the working tree and index. Stage only the verified task changes and the updated `PLAN.md`. Check the staged diff and run `git diff --cached --check`. Preserve unrelated work, including any changes already staged.
 2. Record the base commit (`git rev-parse HEAD`) and staged tree (`git write-tree`). Obtain [independent review](#independent-review) of `git diff <base> <tree>`. Approval applies only to that pair.
-3. Confirm the base and staged tree still match the approval. Automatically create one commit following [Conventional Commits](../conventions/conventional-commits.md). Describe the task's outcome.
-4. Before pushing, confirm the commit has the approved base as its sole parent and the approved tree. If the base or changes differ at either step, stop and repeat verification and independent review before proceeding.
-5. Automatically push the approved commit to the current branch's upstream. For Olivia's `master` branch without an upstream, use `origin/master`. If the destination is unclear or the push would include unrelated commits, keep the commit local and report the blocker. Never force-push.
-6. Verify the remote branch contains the commit. Report its short hash, destination, and review verdict. If a Git step fails, stop and report the failure. Before retrying a push, confirm the same approval still covers the local commit.
+3. Automatically run the [publication command](../../tools/publish.cmake) from the repository root with the reviewer's exact approval line and a [Conventional Commit](../conventions/conventional-commits.md) message describing the outcome.
+4. Report the short commit hash, destination and review verdict. If a Git step fails, stop and report the failure and whether a local commit exists.
+
+```powershell
+cmake "-DREVIEW=APPROVED <base> <tree>" "-DMESSAGE=feat(factory): describe the outcome" -P tools/publish.cmake
+```
+
+The command trusts the implementing agent to obtain an independent verdict. It checks the supplied object IDs and cannot authenticate the reviewer. Copy the approval from the reviewer. Never reconstruct it from the current checkout.
+
+The command checks the base and staged tree, commits once, then verifies the sole parent and committed tree. It pushes the checked commit by ID and confirms the remote tip. The Git hooks receive `OLIVIA_REVIEW` for that run and check the actual Git operations. Ordinary Git commands outside the factory retain the documentation checks.
+
+The destination is the current branch's upstream. Use the `origin/master` fallback only when Olivia's `master` has no upstream configuration. An unresolved or ambiguous destination or a remote tip other than the reviewed base leaves the commit local. Never force-push. To retry a failed push after resolving the blocker, use the original approval with `-DPUSH_ONLY=ON` in place of `-DMESSAGE=...`. The command checks the existing commit again.
 
 ## Learn from recurring mistakes
 

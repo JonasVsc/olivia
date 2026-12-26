@@ -1,0 +1,98 @@
+cmake_minimum_required(VERSION 3.28)
+
+# Use the verdict returned by the independent reviewer. Never manufacture
+# an approval from the current HEAD and index, which may have changed.
+if(NOT DEFINED REVIEW OR NOT REVIEW MATCHES "^APPROVED ([0-9a-f]+) ([0-9a-f]+)$")
+    message(FATAL_ERROR "Independent review required. Supply APPROVED <base> <tree>.")
+endif()
+set(base "${CMAKE_MATCH_1}")
+set(tree "${CMAKE_MATCH_2}")
+set(ENV{OLIVIA_REVIEW} "${REVIEW}")
+set(ENV{GIT_NO_REPLACE_OBJECTS} 1)
+find_package(Git REQUIRED QUIET)
+
+function(git output)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" ${ARGN}
+        OUTPUT_VARIABLE result OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY)
+    set("${output}" "${result}" PARENT_SCOPE)
+endfunction()
+
+# Git silently skips missing hooks. Check both before creating a commit.
+foreach(hook IN ITEMS pre-commit pre-push)
+    git(path rev-parse --git-path "hooks/${hook}")
+    if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+        message(FATAL_ERROR "Missing publication hook ${hook}")
+    endif()
+    if(UNIX)
+        execute_process(COMMAND test -x "${path}" COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endforeach()
+
+git(branch symbolic-ref --quiet HEAD)
+if(NOT PUSH_ONLY)
+    if(NOT DEFINED MESSAGE OR MESSAGE STREQUAL "")
+        message(FATAL_ERROR "Supply a commit message in MESSAGE.")
+    endif()
+    git(head rev-parse HEAD)
+    git(staged write-tree)
+    if(NOT head STREQUAL base OR NOT staged STREQUAL tree)
+        message(FATAL_ERROR "The base or staged tree does not match the independent review.")
+    endif()
+    git(merge rev-parse --git-path MERGE_HEAD)
+    if(EXISTS "${merge}")
+        message(FATAL_ERROR "Cannot publish a merge as a single iteration.")
+    endif()
+    execute_process(COMMAND "${GIT_EXECUTABLE}" diff --cached --check
+        COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" commit -m "${MESSAGE}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+# Pin the push to the commit just checked, including on a push-only retry.
+git(commit rev-parse HEAD)
+git(pair show -s "--format=%P %T" "${commit}")
+if(NOT pair STREQUAL "${base} ${tree}")
+    message(FATAL_ERROR "The commit does not match the independent review.")
+endif()
+# Git can report an empty upstream when its fetch mapping is missing, or
+# select the first of multiple merge refs. Check the configuration as well.
+string(REGEX REPLACE "^refs/heads/" "" name "${branch}")
+foreach(key IN ITEMS remote merge)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" config --get-all "branch.${name}.${key}"
+        OUTPUT_VARIABLE value RESULT_VARIABLE status)
+    if(status STREQUAL "1" AND value STREQUAL "")
+        set(configured_${key} "")
+    elseif(status STREQUAL "0" AND value MATCHES "^([^;\r\n]+)\n$")
+        set(configured_${key} "${CMAKE_MATCH_1}")
+    else()
+        message(FATAL_ERROR "No unambiguous upstream. Commit ${commit} remains local.")
+    endif()
+endforeach()
+if(configured_remote STREQUAL "" AND configured_merge STREQUAL "" AND
+   branch STREQUAL "refs/heads/master")
+    set(remote origin)
+    set(ref refs/heads/master)
+else()
+    git(remote for-each-ref "--format=%(upstream:remotename)" "${branch}")
+    git(ref for-each-ref "--format=%(upstream:remoteref)" "${branch}")
+    if(NOT remote STREQUAL configured_remote OR NOT ref STREQUAL configured_merge OR
+       remote STREQUAL "" OR remote STREQUAL "." OR NOT ref MATCHES "^refs/heads/")
+        message(FATAL_ERROR "No unambiguous upstream. Commit ${commit} remains local.")
+    endif()
+endif()
+git(fetch_url remote get-url --all "${remote}")
+git(push_url remote get-url --push --all "${remote}")
+if(NOT push_url STREQUAL fetch_url OR push_url MATCHES "\n")
+    message(FATAL_ERROR "Ambiguous push destination. Commit ${commit} remains local.")
+endif()
+git(tip ls-remote --exit-code --refs "${remote}" "${ref}")
+if(NOT tip STREQUAL "${base}\t${ref}")
+    message(FATAL_ERROR "Remote tip is not the reviewed base. Commit ${commit} remains local.")
+endif()
+git(_ push --no-follow-tags --recurse-submodules=no "${remote}" "${commit}:${ref}")
+git(tip ls-remote --exit-code --refs "${remote}" "${ref}")
+if(NOT tip STREQUAL "${commit}\t${ref}")
+    message(FATAL_ERROR "Cannot confirm ${commit} at ${remote}/${ref}.")
+endif()
+message(STATUS "Published ${commit} to ${remote}/${ref} (APPROVED)")

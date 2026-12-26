@@ -5,6 +5,14 @@ set -eu
 # Git supplies one update per line. A ref deletion has no tree to verify.
 verify_working_files </dev/null
 while read -r local_ref oid remote_ref old_oid; do
+    if [ "${OLIVIA_REVIEW+x}" = x ]; then
+        pair=$(git --no-replace-objects show -s --format='%P %T' "$oid")
+        require_review "$pair"
+        if [ "${pair% *}" != "$old_oid" ]; then
+            echo "Remote tip is not the reviewed base." >&2
+            exit 1
+        fi
+    fi
     case "$oid" in
         *[!0]*) verify_tree "$oid" </dev/null ;;
     esac

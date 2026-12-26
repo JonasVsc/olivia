@@ -2,11 +2,11 @@
 
 ## Current handoff
 
-`olivia verify` now checks same-file and cross-file Markdown headings, including duplicate anchors. The [publication hooks](docs/workflows/factory-workflow.md#enable-documentation-checks) reject a renamed heading with stale links even if the working file has been repaired. Rebuild the verifier with [ICU](docs/decisions/verification-stack.md#parser-behavior) and enable the hooks once per clone.
+[One factory iteration](docs/specs/iteration.md) now defines the publication outcome. Use the [publication command](docs/workflows/factory-workflow.md#commit-and-push) with the independent reviewer’s approval line. It checks the reviewed base and tree, publishes one commit, and supports a push-only retry. The agent still obtains the verdict and runs the task’s checks.
 
-Before the fix, the [rename case](tests/verify.cmake) passed verification and both [Git operations](tests/publication.cmake) succeeded. All eight CTest scenarios now pass in Debug and AddressSanitizer builds. The repository scan and both Clang checks passed.
+Before the fix, Git accepted an unreviewed handoff edit at both commit and push. All nine CTest scenarios now pass, including [stale approval, failed verification and retry](tests/iteration.cmake) against a local remote. The build, repository scan and both Clang checks passed.
 
 ## Next task
 
-Specify one [factory iteration](docs/workflows/factory-workflow.md#run-one-iteration) with observable acceptance cases for successful publication, failed verification, and changes after independent review. Keep the choice of automation tools open.
+Run the build and tests against the staged tree before requesting review. Start with a regression where a working-only repair hides a failing staged test. Keep the working checkout and index intact.
 
