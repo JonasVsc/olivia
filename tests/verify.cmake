@@ -16,7 +16,8 @@ function(verify expected_status expected_errors)
 endfunction()
 
 if(SCENARIO STREQUAL "guide")
-    # The same checkout must reflect a deletion and restoration without staging.
+    # Deleting the guide breaks both links. Restoring it clears both errors.
+    # Authors need feedback on their current edits before they stage anything.
     set(guide "## Run checks\n[Home](../README.md)\n[This section](#run-checks)\n")
     file(WRITE "${root}/README.md" [=[# Olivia
 [Run checks](docs/guide.md#run-checks)
@@ -32,6 +33,9 @@ Verification failed.
     file(WRITE "${root}/docs/guide.md" "${guide}")
     verify(0 "")
 elseif(SCENARIO STREQUAL "paths")
+    # Nested guides can link to directories and UTF-8 assets by relative or
+    # root paths. Only the missing image should fail, so unrelated Markdown
+    # outside the documentation scope cannot block an iteration.
     file(WRITE "${root}/Home.md" "[Docs](docs/)\n")
     file(WRITE "${root}/assets/café image.png" "")
     file(WRITE "${root}/other/ignored.md" "[Outside scope](missing)")
@@ -46,6 +50,8 @@ elseif(SCENARIO STREQUAL "paths")
     file(APPEND "${root}/docs/深入/guide.md" "![Lost](missing.png)\n")
     verify(1 "docs/深入/guide.md:7: missing target 'missing.png'\nVerification failed.\n")
 elseif(SCENARIO STREQUAL "syntax")
+    # Ignore code examples and external URLs. Report both broken local links
+    # as written so authors can find the exact destinations in the source.
     file(WRITE "${root}/notes.md" [=[`[Example](bad.md)`
 
 ~~~markdown
@@ -56,14 +62,15 @@ elseif(SCENARIO STREQUAL "syntax")
 [Share](//example.invalid/file) [Other](custom+scheme:example)
 ]=])
     verify(0 "")
-    # Keep the original destination in errors, even after entity decoding.
     file(APPEND "${root}/notes.md" "É [link](a&amp;b.md \"title\") ![alt](<bad image.png>)\n")
     verify(1 [=[notes.md:9: missing target 'a&amp;b.md'
 notes.md:9: missing target 'bad image.png'
 Verification failed.
 ]=])
 elseif(SCENARIO STREQUAL "positions")
-    # cmark strips a UTF-8 BOM and reports wrapped labels on their closing line.
+    # A UTF-8 BOM, wrapped links, and link-like text in titles can distort
+    # parser offsets. Each error should point to the opening line and actual
+    # destination so authors can locate the broken link.
     string(ASCII 239 187 191 bom)
     file(WRITE "${root}/notes.md" "${bom}[bad](x)\n")
     file(APPEND "${root}/notes.md" [=[
@@ -86,6 +93,9 @@ notes.md:11: missing target 'absent.md'
 Verification failed.
 ]=])
 elseif(SCENARIO STREQUAL "boundaries")
+    # Reject repository escapes even when encoded. A trailing slash on a file
+    # or an encoded null byte must also fail so malformed paths cannot pass
+    # by matching an existing file name.
     file(WRITE "${root}/README.md" [=[[Outside](../)
 [Encoded](%2E%2E%2F)
 [Root escape](/../)
