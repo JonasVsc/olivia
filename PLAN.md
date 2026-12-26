@@ -2,10 +2,10 @@
 
 ## Current handoff
 
-The [game development demonstration](docs/reports/game-development.md) covers every [required case](docs/specs/product-development.md#game-development-readiness) in the reported Windows environments. A product-only run completed without changing Olivia. A separate authorized run published two factory improvements and resumed unfinished product work in fresh context. Repeat assessment left both tips unchanged at the shared limit.
+The [isolated verification](docs/workflows/factory-workflow.md#verify-the-candidate) fix at `4d631b0` rejected the original broken trees in two products and accepted their repairs. On returning to the pending product, the run still showed zero iterations despite one confirmed factory publication.
 
-Fresh builds passed ten factory scenarios, seven game tests and the independent game and Java observations. Two published playthroughs passed all 23 frame checks after a tiled candidate capture. No open demonstration case. The report and replay instructions are separate from the product histories, playable file and evidence archive.
+The [run regression](tests/run.cmake) first ignored an unpublished peer change. The [paired assessment](docs/workflows/run.md#work-across-repositories) now checks both upstreams and counts both histories. Focused checks covered reconciliation, invalid inputs and the shared limit. The implementing agent still enforces that limit. Product work remains in its own checkout.
 
 ## Next task
 
-Await the operator's real product specification, toolchain constraints and authorized destinations. Start a new [bounded run](docs/workflows/run.md) with those inputs. Continue checking for reusable limitations at each assessment. Keep product-specific work in the product repository.
+Confirm the published revision and resume in fresh context from the private product handoff with both original starts. Check preservation, fresh verification and independent review, then repeat the satisfied run. No known blocker. Finish the [demonstration report](docs/specs/product-development.md#game-development-readiness) separately from this bounded run.
