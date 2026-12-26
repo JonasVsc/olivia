@@ -2,11 +2,11 @@
 
 ## Current handoff
 
-The [factory readiness criteria](docs/specs/factory-readiness.md) now define delivery, recovery and self-hosting demonstrations. Checked the criteria against [one iteration](docs/specs/iteration.md), rebuilt the verifier and verified local links and headings. No blocker for the next task.
+The [candidate command](docs/workflows/factory-workflow.md#verify-the-candidate) checks the staged tree in isolation. Publication requires a successful check of the reviewed base and tree. Before the fix, a local repair hid a staged failure and [the regression](tests/iteration.cmake) published it to a disposable remote. The test now blocks it, preserves the working repair and permits a verified retry. All nine CTest scenarios passed. No blocker for the next task.
 
-The [publication command](docs/workflows/factory-workflow.md#commit-and-push) checks the reviewed base and tree. Isolated build and test verification, automatic reassessment, recovery and all readiness demonstrations remain open. Record evidence by requirement as the factory develops. Use disposable repositories and local remotes for the test product and failure cases.
+The [readiness demonstrations](docs/specs/factory-readiness.md#acceptance-demonstrations) remain open. Unit and integration tests with fixture verdicts do not establish readiness.
 
 ## Next task
 
-Run the build and tests against the staged tree before requesting review. Start with a regression where a working-only repair hides a failing staged test. Keep the working checkout and index intact.
+Provide a common entry point for an agent to drive successive verified iterations in Olivia and a separate repository. Reassess requirements against fresh evidence, preserve unrelated edits and handle limits, blocked work and interrupted publication. Then demonstrate delivery, evolution, repair, recovery and self-hosting with independent reviewers.
 

@@ -39,6 +39,18 @@ The [pre-commit hook](../../.githooks/pre-commit) checks the index Git selected 
 
 Run `ctest --test-dir build -R "^factory[.]" --no-tests=error --output-on-failure` to exercise both hooks against a local bare remote.
 
+## Verify the candidate
+
+Use the [build environment](../decisions/verification-stack.md#windows-setup). For offline runs set `OLIVIA_CMARK` to the absolute path of a verified cmark source directory. Run this from the repository root after staging the handoff.
+
+```powershell
+cmake -P tools/candidate.cmake
+```
+
+The [candidate command](../../tools/candidate.cmake) checks out the staged tree using a private index and runs its [check script](../../tools/check.cmake) in a temporary directory. For Olivia this builds the verifier, scans documentation, runs CTest and checks formatting and static analysis. Keep required dependencies outside the temporary checkout and declare all checks in the staged script. Use trusted sources and a single writer per checkout. This isolates file versions, without sandboxing the commands.
+
+On success the command prints `Verified <base> <tree>` and records that pair in the worktree's Git directory. Give the reviewer those IDs and check results. A failed run invalidates earlier evidence. If either ID changes, repeat verification and review. Keep the checkout and verification record for any push-only retry.
+
 ## Commit and push
 
 Skip Git writes for read-only requests, incomplete work, failed checks, or iterations with no changes. Respect any explicit limits the user sets on committing or pushing.
@@ -46,7 +58,7 @@ Skip Git writes for read-only requests, incomplete work, failed checks, or itera
 Rebuild the verifier and confirm [both documentation hooks](#enable-documentation-checks) are active and executable before publishing. Git skips missing or disabled hooks. Never bypass them. On failure, fix the reported problem and repeat verification and review for any changed tree.
 
 1. Review the working tree and index. Stage only the verified task changes and the updated `PLAN.md`. Check the staged diff and run `git diff --cached --check`. Preserve unrelated work, including any changes already staged.
-2. Record the base commit (`git rev-parse HEAD`) and staged tree (`git write-tree`). Obtain [independent review](#independent-review) of `git diff <base> <tree>`. Approval applies only to that pair.
+2. [Verify the candidate](#verify-the-candidate) and obtain [independent review](#independent-review) of `git diff <base> <tree>` for the verified pair. Approval applies only to that pair.
 3. Automatically run the [publication command](../../tools/publish.cmake) from the repository root with the reviewer's exact approval line and a [Conventional Commit](../conventions/conventional-commits.md) message describing the outcome.
 4. Report the short commit hash, destination and review verdict. If a Git step fails, stop and report the failure and whether a local commit exists.
 
@@ -56,7 +68,7 @@ cmake "-DREVIEW=APPROVED <base> <tree>" "-DMESSAGE=feat(factory): describe the o
 
 The command trusts the implementing agent to obtain an independent verdict. It checks the supplied object IDs and cannot authenticate the reviewer. Copy the approval from the reviewer. Never reconstruct it from the current checkout.
 
-The command checks the base and staged tree, commits once, then verifies the sole parent and committed tree. It pushes the checked commit by ID and confirms the remote tip. The Git hooks receive `OLIVIA_REVIEW` for that run and check the actual Git operations. Ordinary Git commands outside the factory retain the documentation checks.
+The command checks the verification record, base and staged tree, commits once, then verifies the sole parent and committed tree. It pushes the checked commit by ID and confirms the remote tip. The Git hooks receive `OLIVIA_REVIEW` for that run and check the actual Git operations. Ordinary Git commands outside the factory retain the documentation checks.
 
 The destination is the current branch's upstream. Use the `origin/master` fallback only when Olivia's `master` has no upstream configuration. An unresolved or ambiguous destination or a remote tip other than the reviewed base leaves the commit local. Never force-push. To retry a failed push after resolving the blocker, use the original approval with `-DPUSH_ONLY=ON` in place of `-DMESSAGE=...`. The command checks the existing commit again.
 
