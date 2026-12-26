@@ -3,7 +3,7 @@ set(destination origin/refs/heads/main)
 
 function(assess expected_status expected)
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DDEST=${destination}" -DSPEC=README.md
-        "-DSTART=${base}" -DLIMIT=1 -P "${CMAKE_CURRENT_LIST_DIR}/../tools/run.cmake"
+        "-DSTART=${base}" -DLIMIT=1 ${ARGN} -P "${CMAKE_CURRENT_LIST_DIR}/../tools/run.cmake"
         WORKING_DIRECTORY "${repo}" RESULT_VARIABLE status
         OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 30)
     if(NOT status STREQUAL expected_status OR NOT "${output} ${errors}" MATCHES "${expected}")
@@ -17,6 +17,28 @@ assess(0 "No published tools/check.cmake")
 set(destination origin/refs/heads/other)
 assess(1 "Unauthorized destination")
 set(destination origin/refs/heads/main)
+
+# With no product work yet, one publication in the other repository consumes
+# the whole budget. Unpublished work must instead prompt reconciliation.
+set(peer "${root}/other")
+git(_ clone -q --bare "${remote}" "${root}/other.git")
+git(_ clone -q "${root}/other.git" "${peer}")
+set(paired "-DPEER=${peer}" "-DPEER_START=${base}" "-DPEER_DEST=${destination}")
+file(WRITE "${peer}/plan.txt" "Other work\n")
+git(_ -C "${peer}" add plan.txt)
+git(_ -C "${peer}" -c user.name=Test -c user.email=test@example.invalid commit -qm "Change")
+assess(1 "Remote differs" ${paired})
+git(_ -C "${peer}" push -q origin main)
+assess(0 "iterations 1/1" ${paired})
+assess(0 "Limit reached" ${paired})
+
+# A partial pairing, wrong destination or self-reference cannot establish
+# the remaining budget. The peer's start is always explicit on restart.
+assess(1 "PEER_START" "-DPEER=${peer}")
+assess(1 "Supply START" ${paired} -USTART)
+assess(1 "Unauthorized destination" ${paired} -DPEER_DEST=origin/refs/heads/other)
+assess(1 "separate" ${paired} "-DPEER=${repo}")
+assess(1 "full starting" ${paired} -DPEER_START=wrong)
 
 # A stale plan and a working-only repair cannot mask the published
 # regression. Reaching the budget still requires this last assessment.
@@ -45,6 +67,8 @@ file(RENAME "${repo}/build" "${repo}/unavailable")
 assess(1 "build/olivia verify")
 file(RENAME "${repo}/unavailable" "${repo}/build")
 assess(0 "Published checks passed")
+# Reassessment reports both histories, even after exhausting the budget.
+assess(0 "iterations 3/1" ${paired})
 git(after rev-parse HEAD)
 git(tip --git-dir=${remote} rev-parse refs/heads/main)
 if(NOT head STREQUAL after OR NOT tip STREQUAL head)

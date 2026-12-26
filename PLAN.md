@@ -2,10 +2,10 @@
 
 ## Current handoff
 
-Two separate products exposed a [candidate verification](docs/workflows/factory-workflow.md#verify-the-candidate) gap. Native tests passed with a link to a working-only document. The isolated check issued a receipt even though the archive failed verification. Both publication hooks remained active.
+The [isolated verification](docs/workflows/factory-workflow.md#verify-the-candidate) fix at `4d631b0` rejected the original broken trees in two products and accepted their repairs. On returning to the pending product, the run still showed zero iterations despite one confirmed factory publication.
 
-The [regression](tests/iteration.cmake) reproduced the receipt. The shared checkout now verifies links before running native checks. Focused iteration and run tests passed. The first disposable game delivery and fresh offline play checks passed without factory write access. An authorized follow-up is paused with unfinished product changes and a private handoff in the product checkout.
+The [run regression](tests/run.cmake) first ignored an unpublished peer change. The [paired assessment](docs/workflows/run.md#work-across-repositories) now checks both upstreams and counts both histories. Focused checks covered reconciliation, invalid inputs and the shared limit. The implementing agent still enforces that limit. Product work remains in its own checkout.
 
 ## Next task
 
-Confirm the published revision, replay the original failure and check the [shared run budget](docs/specs/product-development.md#continuous-improvement-across-repositories) before continuing the pending product. Keep both original starts and count work in both repositories. No known blocker. The [demonstration report](docs/specs/product-development.md#game-development-readiness) remains open.
+Confirm the published revision and resume in fresh context from the private product handoff with both original starts. Check preservation, fresh verification and independent review, then repeat the satisfied run. No known blocker. Finish the [demonstration report](docs/specs/product-development.md#game-development-readiness) separately from this bounded run.

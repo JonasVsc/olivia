@@ -3,6 +3,7 @@
 string(REGEX REPLACE "^refs/heads/" "" name "${branch}")
 foreach(key IN ITEMS remote merge)
     execute_process(COMMAND "${GIT_EXECUTABLE}" config --get-all "branch.${name}.${key}"
+        WORKING_DIRECTORY "${git_directory}"
         OUTPUT_VARIABLE value RESULT_VARIABLE status)
     if(status STREQUAL "1" AND value STREQUAL "")
         set(configured_${key} "")
