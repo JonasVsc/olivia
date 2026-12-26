@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+. "${0%/*}/verify-tree"
+
+# Git supplies the index for this commit, including partial commits.
+verify_working_files
+tree=$(git write-tree)
+verify_tree "$tree"

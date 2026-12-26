@@ -24,7 +24,11 @@ The command **must** exit with status `0` when it completes every check without 
 
 The verifier **must** report every broken link in one run. Each link diagnostic **must** include the source path relative to the repository root, the one-based line number, the original destination, and the reason for failure. For a read error, identify the affected path and cause.
 
-The factory **must** treat a nonzero result as a failed check and withhold the iteration’s commit and push until verification passes.
+## Publication
+
+Before committing, the factory **must** verify both the working files and the tree selected for the commit. Before pushing, it **must** check the working files again and verify the tree of each outgoing tip. A ref deletion has no outgoing tree.
+
+If a check cannot run or returns a nonzero result, the factory **must** block that operation. Fixing a file locally **must not** make a broken staged tree or outgoing commit eligible for publication.
 
 ## Acceptance cases
 
@@ -56,3 +60,15 @@ Apply each change independently to the original files.
 | Append a second `## Run checks` heading and a link to `#run-checks-1` in the guide. | Exit `0`. |
 | Add an HTTPS link in the prose and put a broken local link inside a fenced code example. | Exit `0` without a network request. |
 | Restore both files after a failure and rerun without staging. | Exit `0` with no stale errors. |
+
+For publication, start a local branch and its remote at the same valid commit. Apply each case independently.
+
+| Change | Expected result |
+| --- | --- |
+| Stage a link to a missing guide. Create the guide locally and retry without staging it. | Both commit attempts fail. |
+| From a clean checkout, push an existing commit with the broken link. | The push fails. |
+| Add a broken link in an untracked root Markdown file or make the verifier unavailable. | Commit and push both fail even with a valid candidate. |
+| Push a branch deletion with a broken working link, then repair the link and retry. | The first push preserves the branch. The second deletes it. |
+| Stage the guide together with the link and run both operations. | The remote receives the repaired tree. |
+
+For every blocked operation, the local and remote branch tips and the staged tree stay unchanged.

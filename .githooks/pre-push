@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+. "${0%/*}/verify-tree"
+
+# Git supplies one update per line. A ref deletion has no tree to verify.
+verify_working_files </dev/null
+while read -r local_ref oid remote_ref old_oid; do
+    case "$oid" in
+        *[!0]*) verify_tree "$oid" </dev/null ;;
+    esac
+done

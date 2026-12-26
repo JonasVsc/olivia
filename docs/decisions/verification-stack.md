@@ -32,7 +32,7 @@ Link [cmark 0.31.2](https://github.com/commonmark/cmark/releases/tag/0.31.2) sta
 
 ## Windows setup
 
-Use an x64 Visual Studio Developer PowerShell with LLVM, CMake, and Ninja on `PATH`. The bundled LLVM tools are under `$env:VSINSTALLDIR\VC\Tools\Llvm\x64\bin`. cmark’s CMake project detects both C and C++ compilers.
+Use an x64 Visual Studio Developer PowerShell with LLVM, CMake, and Ninja on `PATH`. The bundled LLVM tools are under `$env:VSINSTALLDIR\VC\Tools\Llvm\x64\bin`. cmark’s CMake project detects both C and C++ compilers. Install Git for Windows for the [publication tests and hooks](../workflows/factory-workflow.md#enable-documentation-checks). It provides the shell and `mktemp` used by the hooks.
 
 Configure and build from the repository root with CMake 3.28 or newer. The first configuration downloads cmark. For offline setup with a verified copy of the source, pass `-DFETCHCONTENT_SOURCE_DIR_CMARK=<absolute path to extracted cmark>`.
 

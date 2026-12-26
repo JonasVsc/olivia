@@ -25,9 +25,25 @@ The reviewer checks scope, correctness, regressions, missing tests, edge cases, 
 
 The implementing agent resolves findings, reruns the relevant checks, and requests another independent review of the updated diff. Self-review and passing tests cannot substitute for approval. If no independent reviewer is available or approval is missing, stop and report the blocker without committing or pushing.
 
+## Enable documentation checks
+
+Build [the verifier](../decisions/verification-stack.md#windows-setup) in `build/` and enable the tracked Git hooks once per clone. Inspect `git config --get core.hooksPath` and `git rev-parse --git-path hooks` first. Preserve any existing hooks by integrating both checks into them.
+
+For a checkout without custom hooks, run this from the repository root.
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The [pre-commit hook](../../.githooks/pre-commit) checks the index Git selected for the commit. The [pre-push hook](../../.githooks/pre-push) checks each outgoing tip, which can differ from `HEAD`. Both [run the verifier](../../.githooks/verify-tree) on the working files and on a temporary checkout with its own index. A missing executable, checkout failure or verification error stops Git. The current verifier checks local paths. Heading checks are pending.
+
+Run `ctest --test-dir build -R "^factory[.]" --no-tests=error --output-on-failure` to exercise both hooks against a local bare remote.
+
 ## Commit and push
 
 Skip Git writes for read-only requests, incomplete work, failed checks, or iterations with no changes. Respect any explicit limits the user sets on committing or pushing.
+
+Rebuild the verifier and confirm [both documentation hooks](#enable-documentation-checks) are active and executable before publishing. Git skips missing or disabled hooks. Never bypass them. On failure, fix the reported problem and repeat verification and review for any changed tree.
 
 1. Review the working tree and index. Stage only the verified task changes and the updated `PLAN.md`. Check the staged diff and run `git diff --cached --check`. Preserve unrelated work, including any changes already staged.
 2. Record the base commit (`git rev-parse HEAD`) and staged tree (`git write-tree`). Obtain [independent review](#independent-review) of `git diff <base> <tree>`. Approval applies only to that pair.

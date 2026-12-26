@@ -27,6 +27,12 @@ target_compile_options(olivia PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(olivia PRIVATE cmark)
 
 if(BUILD_TESTING)
+    find_package(Git REQUIRED)
+    foreach(action IN ITEMS commit push)
+        add_test(NAME factory.${action} COMMAND "${CMAKE_COMMAND}"
+            "-DOLIVIA=$<TARGET_FILE:olivia>" "-DGIT=${GIT_EXECUTABLE}"
+            "-DACTION=${action}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publication.cmake")
+    endforeach()
     foreach(scenario IN ITEMS guide paths syntax positions boundaries)
         add_test(NAME verify.${scenario} COMMAND "${CMAKE_COMMAND}"
             "-DOLIVIA=$<TARGET_FILE:olivia>" "-DSCENARIO=${scenario}"

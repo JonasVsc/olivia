@@ -1,0 +1,22 @@
+verifier="$PWD/build/olivia"
+
+verify_working_files() {
+    if [ ! -x "$verifier" ]; then
+        echo "Cannot run build/olivia. Build the verifier before publishing." >&2
+        exit 1
+    fi
+    "$verifier" verify
+}
+
+# Materialize the complete candidate in a private index and directory.
+# Untracked files and unstaged fixes must not satisfy links in that tree.
+verify_tree() (
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    mkdir "$tmp/tree"
+    export GIT_INDEX_FILE="$tmp/index"
+    export GIT_NO_REPLACE_OBJECTS=1
+    git -c core.sparseCheckout=false read-tree "$1"
+    git -c core.symlinks=true checkout-index --all --prefix="$tmp/tree/"
+    (cd "$tmp/tree" && "$verifier" verify)
+)

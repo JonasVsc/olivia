@@ -2,9 +2,9 @@
 
 ## Current handoff
 
-The [factory workflow](docs/workflows/factory-workflow.md#run-one-iteration) now uses [test-driven development](docs/conventions/coding-principles.md#test-driven-development) for new behavior and bug fixes. Each of the five [verifier scenarios](tests/verify.cmake) documents its setup, expected result, and purpose.
+The [publication hooks](docs/workflows/factory-workflow.md#enable-documentation-checks) run `olivia verify` on working files and the staged or outgoing tree. Enable them once per clone. The gate currently checks paths only.
 
-Only test comments changed in the suite. All five CTest scenarios passed, along with the repository path scan and a separate check of local links and heading anchors.
+Before the hooks, both [publication tests](tests/publication.cmake) reproduced a successful Git operation with a broken link. Review caught a deletion-only push that skipped verification. The push hook now checks working files before reading updates. All seven CTest scenarios pass, including branch deletion, a missing verifier and successful publication after repair. The build, repository path scan and both Clang checks passed.
 
 ## Next task
 
@@ -12,7 +12,5 @@ Implement same-file and cross-file Markdown heading checks. Cover the [heading r
 
 When enabling heading checks, add `# Home` to the `paths` scenario’s `Home.md` fixture so its existing `#home` link stays valid. The missing image should remain the only failure in that scenario.
 
-## Later iteration
-
-Add the complete verifier to the [factory workflow](docs/workflows/factory-workflow.md) before commit and push.
+Once heading checks pass, extend the publication tests to cover a renamed heading and update the workflow’s description of the verifier.
 
