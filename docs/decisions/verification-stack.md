@@ -1,6 +1,6 @@
 # Technology stack for olivia verify (Informative)
 
-Use **C23 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, and **cmark 0.31.2** for the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
+Use **C23 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, **cmark 0.31.2** for Markdown and **ICU** for Unicode heading text in the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
 
 ## Language standard
 
@@ -28,7 +28,10 @@ Link [cmark 0.31.2](https://github.com/commonmark/cmark/releases/tag/0.31.2) sta
 
 - Visit link, image, and heading nodes on entry. Use `cmark_node_get_start_line` for one-based diagnostics. Links inside code do not produce link nodes.
 - Keep the Markdown source. Check the node’s source span for inline syntax and preserve the original destination for diagnostics. For example, `cmark_node_get_url` decodes `a&amp;b.png` to `a&b.png`.
-- Check the heading marker in the source to exclude underlined headings. Apply Olivia’s anchor rules to the visible text.
+- Check the heading marker in the source to exclude underlined headings. Collect visible text and inline code with the pinned cmark source’s buffer and UTF-8 helpers. Use ICU’s root locale for lowercasing. Case folding would change `Straße` to `strasse` and break a link to `#straße`.
+- Index headings on the first fragment lookup per target during a run. Reading a linked Markdown file outside the input directories supplies its headings without adding its links to the scan. Recognize mixed-case Markdown extensions on resolved targets because `guide.MD` can refer to `guide.md` on Windows.
+
+Use the Windows SDK’s `icu.h` and `icu.lib` on Windows. On other platforms install the ICU development package for CMake’s `ICU::uc` target.
 
 ## Windows setup
 
@@ -42,7 +45,7 @@ cmake --build build
 .\build\olivia.exe verify
 ```
 
-The current command checks local file and directory paths, including the file portion of a link with a fragment. Heading checks are pending. The verifier reports symbolic links and reparse points as errors to avoid following redirects outside the repository. Exit status `0` means the path checks passed, `1` means verification failed, and `2` indicates incorrect command usage.
+The command checks local paths and Markdown headings. It reports symbolic links and reparse points as errors to avoid following redirects outside the repository. Exit status `0` means verification passed, `1` means verification failed, and `2` indicates incorrect command usage.
 
 ## Verification checks
 
@@ -51,8 +54,8 @@ Compile Olivia’s targets with `-Wall -Wextra -Wpedantic -Werror`. Keep these f
 ```powershell
 cmake --build build
 ctest --test-dir build --no-tests=error --output-on-failure
-clang-format --dry-run --Werror src/main.c src/files.c src/markdown.c src/verify.h
-clang-tidy -p build src/main.c src/files.c src/markdown.c
+clang-format --dry-run --Werror src/main.c src/files.c src/markdown.c src/headings.c src/verify.h
+clang-tidy -p build src/main.c src/files.c src/markdown.c src/headings.c
 ```
 
 Include new Olivia sources and headers in [clang-format](../../.clang-format) and run [clang-tidy](../../.clang-tidy) on the translation units that include them. Skip third-party and generated files. Static analysis took a median 330 ms for one C file in the probe, so keep it outside the frequent edit-and-test cycle.

@@ -17,7 +17,7 @@ function(add_markdown_parser)
 endfunction()
 
 add_markdown_parser()
-add_executable(olivia src/main.c src/markdown.c src/files.c)
+add_executable(olivia src/main.c src/markdown.c src/files.c src/headings.c)
 set_target_properties(olivia PROPERTIES
     C_STANDARD 23
     C_STANDARD_REQUIRED ON
@@ -25,6 +25,12 @@ set_target_properties(olivia PROPERTIES
 )
 target_compile_options(olivia PRIVATE -Wall -Wextra -Wpedantic -Werror)
 target_link_libraries(olivia PRIVATE cmark)
+if(WIN32)
+    target_link_libraries(olivia PRIVATE icu)
+else()
+    find_package(ICU REQUIRED COMPONENTS uc)
+    target_link_libraries(olivia PRIVATE ICU::uc)
+endif()
 
 if(BUILD_TESTING)
     find_package(Git REQUIRED)
@@ -33,7 +39,7 @@ if(BUILD_TESTING)
             "-DOLIVIA=$<TARGET_FILE:olivia>" "-DGIT=${GIT_EXECUTABLE}"
             "-DACTION=${action}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publication.cmake")
     endforeach()
-    foreach(scenario IN ITEMS guide paths syntax positions boundaries)
+    foreach(scenario IN ITEMS guide headings paths syntax positions boundaries)
         add_test(NAME verify.${scenario} COMMAND "${CMAKE_COMMAND}"
             "-DOLIVIA=$<TARGET_FILE:olivia>" "-DSCENARIO=${scenario}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/verify.cmake")

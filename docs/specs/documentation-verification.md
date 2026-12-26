@@ -67,6 +67,7 @@ For publication, start a local branch and its remote at the same valid commit. A
 | --- | --- |
 | Stage a link to a missing guide. Create the guide locally and retry without staging it. | Both commit attempts fail. |
 | From a clean checkout, push an existing commit with the broken link. | The push fails. |
+| Rename a linked heading and restore only the working file. Try committing the staged rename and separately pushing a commit containing it. | Both operations report the stale fragment and fail. |
 | Add a broken link in an untracked root Markdown file or make the verifier unavailable. | Commit and push both fail even with a valid candidate. |
 | Push a branch deletion with a broken working link, then repair the link and retry. | The first push preserves the branch. The second deletes it. |
 | Stage the guide together with the link and run both operations. | The remote receives the repaired tree. |

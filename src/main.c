@@ -11,6 +11,6 @@ int main(int argc, char **argv) {
     fputs("Verification failed.\n", stderr);
     return 1;
   }
-  puts("Local paths verified.");
+  puts("Local paths and headings verified.");
   return 0;
 }

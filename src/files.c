@@ -19,6 +19,18 @@
 
 enum kind { MISSING, REGULAR, DIRECTORY, REDIRECT, UNREADABLE };
 
+// A linked target only contributes headings. Never follow its links here.
+static bool read_document(struct verification *run, const char *path,
+                          bool (*check)(const struct document *));
+
+// A resolved target may use a differently cased extension in the URL.
+static bool markdown_target(const char *path) {
+  size_t n = strlen(path);
+  return n >= 3 && path[n - 3] == '.' &&
+         (path[n - 2] == 'm' || path[n - 2] == 'M') &&
+         (path[n - 1] == 'd' || path[n - 1] == 'D');
+}
+
 static void *allocate(size_t n) {
   void *p = malloc(n);
   if (!p) {
@@ -105,10 +117,10 @@ static int hex_digit(char c) {
   return -1;
 }
 
-// Decode only the path. Encoded slashes and dots participate in boundary
-// checks.
-static bool decode_path(char *out, const char *url) {
-  while (*url && *url != '#' && *url != '?') {
+// Split URL components before decoding. Encoded slashes and dots still
+// participate in path boundary checks.
+static bool decode(char *out, const char *url, bool path) {
+  while (*url && (!path || (*url != '#' && *url != '?'))) {
     char c = *url++;
     if (c == '%' && url[0] && url[1]) {
       int hi = hex_digit(url[0]);
@@ -118,9 +130,9 @@ static bool decode_path(char *out, const char *url) {
         url += 2;
       }
     }
-    if (c == '\0' || c == ':')
+    if (c == '\0' || (path && c == ':'))
       return false;
-    *out++ = c == '\\' ? '/' : c;
+    *out++ = path && c == '\\' ? '/' : c;
   }
   *out = '\0';
   return true;
@@ -128,7 +140,7 @@ static bool decode_path(char *out, const char *url) {
 
 // Check each component before descending. Following a junction or symbolic
 // link could escape the checkout or access a share.
-static const char *resolve_path(char *path, char *part) {
+static const char *resolve_path(char *path, char *part, bool *markdown) {
   size_t used = strlen(path);
   while (*part) {
     char *slash = strchr(part, '/');
@@ -161,6 +173,7 @@ static const char *resolve_path(char *path, char *part) {
       case REGULAR:
         if (slash)
           return "expected directory";
+        *markdown = markdown_target(path);
         break;
       case DIRECTORY:
         break;
@@ -173,21 +186,49 @@ static const char *resolve_path(char *path, char *part) {
   return nullptr;
 }
 
-const char *check_path(const struct document *doc, const char *url) {
+static const struct heading_index *load_headings(const struct document *doc,
+                                                 const char *path) {
+  const struct heading_index *index = find_headings(doc->run, path);
+  if (index)
+    return index;
+  bool ok = !strcmp(path, doc->path)
+                ? index_headings(doc)
+                : read_document(doc->run, path, index_headings);
+  return ok ? find_headings(doc->run, path) : nullptr;
+}
+
+const char *check_link(const struct document *doc, const char *url) {
   const char *source = doc->path;
   size_t size = strlen(url) + 1;
   char *decoded = allocate(size);
-  if (!decode_path(decoded, url)) {
+  if (!decode(decoded, url, true)) {
     free(decoded);
     return "invalid local path";
   }
   const char *slash = strrchr(source, '/');
   size_t base = slash && *decoded != '/' ? (size_t)(slash - source) : 0;
+  if (base >= SIZE_MAX - size) {
+    free(decoded);
+    return "local path too long";
+  }
   char *path = allocate(base + size + 1);
   for (size_t i = 0; i < base; ++i)
     path[i] = source[i];
   path[base] = '\0';
-  const char *error = resolve_path(path, decoded);
+  bool same_file = !*decoded;
+  bool markdown = same_file;
+  const char *error = resolve_path(path, decoded, &markdown);
+  const char *fragment = strchr(url, '#');
+  if (!error && markdown && fragment && fragment[1]) {
+    const struct heading_index *index =
+        load_headings(doc, same_file ? source : path);
+    if (!index)
+      error = "cannot check headings";
+    else if (!decode(decoded, fragment + 1, false))
+      error = "invalid fragment";
+    else if (!has_heading(index, decoded))
+      error = "missing heading";
+  }
   free(path);
   free(decoded);
   return error;
@@ -210,7 +251,8 @@ static size_t normalize(char *text, size_t size) {
   return length;
 }
 
-static bool read_document(const char *path) {
+static bool read_document(struct verification *run, const char *path,
+                          bool (*check)(const struct document *)) {
   FILE *file = open_document(path);
   if (!file) {
 #ifdef _WIN32
@@ -240,8 +282,19 @@ static bool read_document(const char *path) {
   fclose(file);
   if (ok) {
     length = normalize(text, length);
-    const struct document doc = {.path = path, .text = text, .length = length};
-    ok = verify_markdown(&doc);
+    cmark_node *tree = cmark_parse_document(text, length, CMARK_OPT_DEFAULT);
+    if (tree) {
+      const struct document doc = {.run = run,
+                                   .path = path,
+                                   .text = text,
+                                   .length = length,
+                                   .tree = tree};
+      ok = check(&doc);
+      cmark_node_free(tree);
+    } else {
+      diagnostic("%s: cannot parse Markdown\n", path);
+      ok = false;
+    }
   } else {
     diagnostic("%s: cannot read document\n", path);
   }
@@ -249,9 +302,9 @@ static bool read_document(const char *path) {
   return ok;
 }
 
-static bool scan_directory(const char *dir);
+static bool scan_directory(struct verification *run, const char *dir);
 
-static bool visit(const char *dir, const char *name) {
+static bool visit(struct verification *run, const char *dir, const char *name) {
   if (!strcmp(name, ".") || !strcmp(name, ".."))
     return true;
   size_t n = strlen(name);
@@ -265,10 +318,10 @@ static bool visit(const char *dir, const char *name) {
   enum kind kind = file_kind(path);
   if (kind == DIRECTORY) {
     if (*dir || docs)
-      ok = scan_directory(path);
+      ok = scan_directory(run, path);
   } else if (kind == REGULAR && !docs) {
     if (markdown)
-      ok = read_document(path);
+      ok = read_document(run, path, verify_markdown);
   } else {
     diagnostic("%s: %s\n", path,
                kind == REDIRECT
@@ -280,7 +333,7 @@ static bool visit(const char *dir, const char *name) {
   return ok;
 }
 
-static bool scan_directory(const char *dir) {
+static bool scan_directory(struct verification *run, const char *dir) {
   bool ok = true;
   const char *path = *dir ? dir : ".";
 #ifdef _WIN32
@@ -297,7 +350,7 @@ static bool scan_directory(const char *dir) {
                                -1, name, sizeof(name), nullptr, nullptr)) {
         diagnostic("%s: invalid filename\n", path);
         ok = false;
-      } else if (!visit(dir, name)) {
+      } else if (!visit(run, dir, name)) {
         ok = false;
       }
     } while (FindNextFileW(search, &data));
@@ -312,7 +365,7 @@ static bool scan_directory(const char *dir) {
     errno = 0;
     struct dirent *entry;
     while ((entry = readdir(stream))) {
-      if (!visit(dir, entry->d_name))
+      if (!visit(run, dir, entry->d_name))
         ok = false;
       errno = 0;
     }
@@ -326,4 +379,9 @@ static bool scan_directory(const char *dir) {
   return false;
 }
 
-bool verify_repository(void) { return scan_directory(""); }
+bool verify_repository(void) {
+  struct verification run = {};
+  bool ok = scan_directory(&run, "");
+  free_headings(&run);
+  return ok;
+}

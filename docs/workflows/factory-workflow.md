@@ -35,7 +35,7 @@ For a checkout without custom hooks, run this from the repository root.
 git config --local core.hooksPath .githooks
 ```
 
-The [pre-commit hook](../../.githooks/pre-commit) checks the index Git selected for the commit. The [pre-push hook](../../.githooks/pre-push) checks each outgoing tip, which can differ from `HEAD`. Both [run the verifier](../../.githooks/verify-tree) on the working files and on a temporary checkout with its own index. A missing executable, checkout failure or verification error stops Git. The current verifier checks local paths. Heading checks are pending.
+The [pre-commit hook](../../.githooks/pre-commit) checks the index Git selected for the commit. The [pre-push hook](../../.githooks/pre-push) checks each outgoing tip, which can differ from `HEAD`. Both [run the verifier](../../.githooks/verify-tree) on the working files and on a temporary checkout with its own index. A missing executable, checkout failure or verification error stops Git. When renaming a heading, update same-file and cross-file links and stage the repairs together.
 
 Run `ctest --test-dir build -R "^factory[.]" --no-tests=error --output-on-failure` to exercise both hooks against a local bare remote.
 

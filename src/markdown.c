@@ -55,13 +55,8 @@ static void print_destination(const char *start, const char *end,
 
 bool verify_markdown(const struct document *doc) {
   const char *text = doc->text;
-  cmark_node *tree = cmark_parse_document(text, doc->length, CMARK_OPT_DEFAULT);
-  if (!tree) {
-    diagnostic("%s: cannot parse Markdown\n", doc->path);
-    return false;
-  }
   bool ok = true;
-  cmark_iter *it = cmark_iter_new(tree);
+  cmark_iter *it = cmark_iter_new(doc->tree);
   int current = 1;
   int extra_lines = 0;
   const char *line = text;
@@ -107,9 +102,9 @@ bool verify_markdown(const struct document *doc) {
           ++extra_lines;
     }
     const char *url = cmark_node_get_url(node);
-    if (!*url || *url == '#' || external(url))
+    if (!*url || external(url))
       continue;
-    const char *reason = check_path(doc, url);
+    const char *reason = check_link(doc, url);
     if (reason) {
       diagnostic("%s:%d: %s '", doc->path, number, reason);
       if (span && line[last - 1] == ')')
@@ -121,6 +116,5 @@ bool verify_markdown(const struct document *doc) {
     }
   }
   cmark_iter_free(it);
-  cmark_node_free(tree);
   return ok;
 }
