@@ -2,9 +2,9 @@
 
 ## Current handoff
 
-The [factory workflow](docs/workflows/factory-workflow.md#independent-review) now requires independent approval of the exact base commit and staged tree before commit and push. Its [recurring mistake guidance](docs/workflows/factory-workflow.md#learn-from-recurring-mistakes) covers when to reuse, improve, or create a standard library module and how to catch the failure automatically.
+The [task index](AGENTS.md) now directs coding work to the [general principles](docs/conventions/coding-principles.md) and C work to the additional [C23 conventions](docs/conventions/languages/c23.md).
 
-The repository path scan passed. A separate check verified the local links and heading anchors in both workflow guides and this plan. The [C23 verifier](docs/decisions/verification-stack.md#windows-setup) currently checks paths only.
+The repository path scan passed. A separate check verified the local links and heading anchors in the index, both guides, and this plan. The [verifier](docs/decisions/verification-stack.md#windows-setup) currently checks paths only.
 
 ## Next task
 
