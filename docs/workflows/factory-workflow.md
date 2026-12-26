@@ -13,25 +13,36 @@ The [Olivia Specification](../specs/README.md) defines the goal of a self-hostin
 3. Complete just the selected task. A planning iteration compares the specifications with the repository and updates the plan. An implementation iteration includes the focused tests needed to demonstrate the selected behavior. Record unrelated discoveries for later.
 4. Check the result against the task's acceptance criteria. For documentation, check links and consistency. For code, run relevant tests and available build checks. For verifier C code, follow the [build, test, and Clang checks](../decisions/verification-stack.md#verification-checks). If a check fails, fix it within the task or leave the task open with the failure recorded.
 5. When edits are allowed, refresh the handoff in the plan with the outcome, verification evidence, blockers, and next suggested task. For read-only requests, give the handoff in chat.
-6. Automatically commit and push each successful iteration with changes using the steps below. Report the result and stop.
+6. For verified changes, follow the [commit and push](#commit-and-push) steps. An independent review agent must approve the changes before either operation. Report the result and stop.
 
 Keep the plan short and replace stale information. If the plan drifts, reconstruct it from the specifications and repository.
+
+## Independent review
+
+Ask a separate agent that did not contribute to the changes to review them in a fresh context. Give it the task, relevant specifications, acceptance criteria, verification results, and exact diff including the handoff. The reviewer works read-only and returns its verdict to the implementing agent.
+
+The reviewer checks scope, correctness, regressions, missing tests, edge cases, unnecessary complexity, and any weakening of verification. For C changes, also check memory safety and resource cleanup. Request an explicit `APPROVED` or `CHANGES REQUESTED` verdict for the reviewed diff, with file locations and actionable findings for any blockers.
+
+The implementing agent resolves findings, reruns the relevant checks, and requests another independent review of the updated diff. Self-review and passing tests cannot substitute for approval. If no independent reviewer is available or approval is missing, stop and report the blocker without committing or pushing.
 
 ## Commit and push
 
 Skip Git writes for read-only requests, incomplete work, failed checks, or iterations with no changes. Respect any explicit limits the user sets on committing or pushing.
 
 1. Review the working tree and index. Stage only the verified task changes and the updated `PLAN.md`. Check the staged diff and run `git diff --cached --check`. Preserve unrelated work, including any changes already staged.
-2. Create one commit following [Conventional Commits](../conventions/conventional-commits.md). Describe the task's outcome.
-3. Push the commit to the current branch's upstream. For Olivia's `master` branch without an upstream, use `origin/master`. If the destination is unclear or the push would include unrelated commits, keep the commit local and report the blocker. Never force-push.
-4. Verify the remote branch contains the commit. Report its short hash and destination. If a Git step fails, stop and report the failure. If the commit exists locally, retry the push with that commit once the issue is resolved.
+2. Record the base commit (`git rev-parse HEAD`) and staged tree (`git write-tree`). Obtain [independent review](#independent-review) of `git diff <base> <tree>`. Approval applies only to that pair.
+3. Confirm the base and staged tree still match the approval. Automatically create one commit following [Conventional Commits](../conventions/conventional-commits.md). Describe the task's outcome.
+4. Before pushing, confirm the commit has the approved base as its sole parent and the approved tree. If the base or changes differ at either step, stop and repeat verification and independent review before proceeding.
+5. Automatically push the approved commit to the current branch's upstream. For Olivia's `master` branch without an upstream, use `origin/master`. If the destination is unclear or the push would include unrelated commits, keep the commit local and report the blocker. Never force-push.
+6. Verify the remote branch contains the commit. Report its short hash, destination, and review verdict. If a Git step fails, stop and report the failure. Before retrying a push, confirm the same approval still covers the local commit.
 
 ## Learn from recurring mistakes
 
-When agents repeat a mistake, identify its cause. If the intended behavior is unclear, clarify the specification. If verification missed a defect, add a check that catches it. If agents repeatedly implement the same operation incorrectly or inconsistently, consider making the correct behavior reusable in Olivia’s standard library.
+When a mistake recurs, identify the failing example and the expected behavior. Clarify the specification if the intent is ambiguous. Then consider two questions independently.
 
-Search for an existing capability first. Reuse it if it already covers the need, or improve it if it falls short. Create a module only when a recurring need has no suitable implementation. Keep one-off logic local.
+1. **Would shared code prevent the mistake?** Search the codebase and standard library (stdlib) specifications first. Reuse an existing module if it covers the need. Improve it if its interface invites misuse or callers duplicate the same workaround. Create a module only when a recurring operation lacks a suitable implementation. Keep one-off logic local.
+2. **What would catch the mistake automatically?** If existing checks let the defect through, strengthen backpressure even when the fix stays local. Choose the fastest reliable check for the failure, such as a compiler diagnostic, static analysis rule, regression test, or sanitizer. Include it in the relevant verification step so a failure blocks commit and push.
 
-For a new or changed module, document its behavior under `docs/specs/stdlib/`, implement it in Olivia’s programming language, and add a regression test that reproduces the mistake. For example, if agents repeatedly ignore failing commands, a shared process runner can report nonzero exits consistently.
+Do both when shared code makes correct use easier and a check can detect misuse. For example, if callers repeatedly ignore command failures, a shared C23 process runner could return a `[[nodiscard]]` status. With warnings treated as errors, the compiler rejects a discarded result. A regression test can also confirm that a caller reports a nonzero exit.
 
-If the improvement falls outside the current task, record the failure and proposed fix in the plan for a later iteration.
+For each new or changed module, document its behavior and failure cases under `docs/specs/stdlib/`, implement it in the project language, and add focused regression tests. Demonstrate that the check rejects the failing example and accepts correct behavior. If a separate improvement falls outside the current task, record the example, proposed fix, and check in the plan for a later iteration.

@@ -2,9 +2,9 @@
 
 ## Current handoff
 
-The C23 [documentation verifier](docs/specs/documentation-verification.md) checks local Markdown links and images. Follow the [Windows setup](docs/decisions/verification-stack.md#windows-setup) and run `.\build\olivia.exe verify` at the repository root. It checks the path portion of links and rejects symbolic links and reparse points.
+The [factory workflow](docs/workflows/factory-workflow.md#independent-review) now requires independent approval of the exact base commit and staged tree before commit and push. Its [recurring mistake guidance](docs/workflows/factory-workflow.md#learn-from-recurring-mistakes) covers when to reuse, improve, or create a standard library module and how to catch the failure automatically.
 
-All five CTest scenarios passed on Windows in Debug and AddressSanitizer builds, including deletion and restoration without staging. Both Clang checks and the repository path scan passed.
+The repository path scan passed. A separate check verified the local links and heading anchors in both workflow guides and this plan. The [C23 verifier](docs/decisions/verification-stack.md#windows-setup) currently checks paths only.
 
 ## Next task
 
