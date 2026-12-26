@@ -1,4 +1,22 @@
 cmake_minimum_required(VERSION 3.28)
+include("${CMAKE_CURRENT_LIST_DIR}/git.cmake")
+git(branch symbolic-ref --quiet HEAD)
+git(pending rev-parse --git-path olivia-pending)
+
+# A restart can only retry a prior publication to its original destination.
+# Read the literal verdict from the trusted worktree, never from HEAD.
+if(RESUME)
+    if(NOT DEFINED DEST OR NOT EXISTS "${pending}" OR DEFINED REVIEW OR DEFINED MESSAGE)
+        message(FATAL_ERROR "No matching pending review. Supply only RESUME and DEST.")
+    endif()
+    file(READ "${pending}" record)
+    if(NOT record MATCHES "^([^\n]+)\n([^\n]+)\n([^\n]+)$" OR
+       NOT CMAKE_MATCH_1 STREQUAL branch OR NOT CMAKE_MATCH_2 STREQUAL DEST)
+        message(FATAL_ERROR "No matching pending review for this branch and destination.")
+    endif()
+    set(REVIEW "${CMAKE_MATCH_3}")
+    set(PUSH_ONLY ON)
+endif()
 
 # Use the verdict returned by the independent reviewer. Never manufacture
 # an approval from the current HEAD and index, which may have changed.
@@ -8,7 +26,6 @@ endif()
 set(base "${CMAKE_MATCH_1}")
 set(tree "${CMAKE_MATCH_2}")
 set(ENV{OLIVIA_REVIEW} "${REVIEW}")
-include("${CMAKE_CURRENT_LIST_DIR}/git.cmake")
 
 function(require_verification)
     if(EXISTS "${receipt}")
@@ -31,7 +48,6 @@ foreach(hook IN ITEMS pre-commit pre-push)
     endif()
 endforeach()
 
-git(branch symbolic-ref --quiet HEAD)
 if(NOT PUSH_ONLY)
     if(NOT DEFINED MESSAGE OR MESSAGE STREQUAL "")
         message(FATAL_ERROR "Supply a commit message in MESSAGE.")
@@ -48,6 +64,11 @@ if(NOT PUSH_ONLY)
     endif()
     execute_process(COMMAND "${GIT_EXECUTABLE}" diff --cached --check
         COMMAND_ERROR_IS_FATAL ANY)
+    # Write before committing so interruption immediately after the ref
+    # update cannot lose the approval. A failed commit won't match its pair.
+    if(DEFINED DEST)
+        file(WRITE "${pending}" "${branch}\n${DEST}\n${REVIEW}")
+    endif()
     execute_process(COMMAND "${GIT_EXECUTABLE}" commit -m "${MESSAGE}"
         COMMAND_ERROR_IS_FATAL ANY)
 endif()
@@ -68,4 +89,5 @@ git(tip ls-remote --exit-code --refs "${remote}" "${ref}")
 if(NOT tip STREQUAL "${commit}\t${ref}")
     message(FATAL_ERROR "Cannot confirm ${commit} at ${remote}/${ref}.")
 endif()
+file(REMOVE "${pending}")
 message(STATUS "Published ${commit} to ${remote}/${ref} (APPROVED)")

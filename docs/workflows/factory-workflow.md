@@ -66,7 +66,7 @@ Rebuild the verifier and confirm [both documentation hooks](#enable-documentatio
 cmake "-DREVIEW=APPROVED <base> <tree>" "-DMESSAGE=feat(factory): describe the outcome" -P tools/publish.cmake
 ```
 
-The command trusts the implementing agent to obtain an independent verdict. It checks the supplied object IDs and cannot authenticate the reviewer. Copy the approval from the reviewer. Never reconstruct it from the current checkout.
+The command trusts the implementing agent to obtain an independent verdict. It checks the supplied object IDs and cannot authenticate the reviewer. Copy the approval from the reviewer. Never reconstruct it from the current checkout. For a [bounded run](run.md#interrupted-publication), pass `-DDEST=remote/refs/heads/branch` to save the original approval for recovery in the trusted worktree's Git directory.
 
 The command checks the verification record, base and staged tree, commits once, then verifies the sole parent and committed tree. It pushes the checked commit by ID and confirms the remote tip. The Git hooks receive `OLIVIA_REVIEW` for that run and check the actual Git operations. Ordinary Git commands outside the factory retain the documentation checks.
 

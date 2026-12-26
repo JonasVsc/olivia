@@ -143,6 +143,26 @@ expect_local_and_remote("${local}" "${published}")
 publish("success" -DPUSH_ONLY=ON "${retry}")
 expect_local_and_remote("${local}" "${local}")
 
+# Lose the upstream after review, then restart without any chat history.
+# Only the original authorized destination may receive the stored verdict's
+# commit. A second resume must not create or publish anything else.
+git(_ branch --unset-upstream)
+file(APPEND "${repo}/PLAN.md" "Recover from disk\n")
+git(_ add PLAN.md)
+git(staged write-tree)
+verify_candidate("success")
+set(destination -DDEST=origin/refs/heads/main)
+publish("No unambiguous upstream" "${message}" "-DREVIEW=APPROVED ${local} ${staged}" "${destination}")
+git(pending rev-parse HEAD)
+expect_local_and_remote("${pending}" "${local}")
+git(_ branch --set-upstream-to=origin/main main)
+publish("No matching pending review" -DRESUME=ON -DDEST=origin/refs/heads/other)
+expect_local_and_remote("${pending}" "${local}")
+publish("success" -DRESUME=ON "${destination}")
+publish("No matching pending review" -DRESUME=ON "${destination}")
+set(local "${pending}")
+expect_local_and_remote("${local}" "${local}")
+
 # A separate product loses its upstream after assessment. Even if the
 # requested destination matches, only Olivia itself may use the fallback.
 git(_ branch --unset-upstream)

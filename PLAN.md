@@ -2,11 +2,18 @@
 
 ## Current handoff
 
-The [bounded agent run](docs/workflows/run.md) uses the same assessment, verification, review and publication process for Olivia and other repositories. [The new scenario](tests/run.cmake) first failed without the entry point. It now detects stale evidence despite a working repair, checks the destination, reports budget exhaustion and leaves local edits intact. Review caught an unintended master fallback in separate products. Reproduced it at assessment and push and restricted it to Olivia's own checkout. No blocker for the next task.
+The [bounded run](docs/workflows/run.md) on Olivia at `08009a0` selected [interrupted publication](docs/workflows/run.md#interrupted-publication). Before the change a fresh process lost the verdict after a local commit. [The regression](tests/iteration.cmake) now recovers that commit, blocks another destination and refuses a second retry. Corrected the PowerShell example after reproducing a split specification filename. No blocker for the next task.
 
-The [readiness demonstrations](docs/specs/factory-readiness.md#acceptance-demonstrations) remain open. Unit and integration tests with fixture verdicts do not establish readiness.
+## Readiness evidence still needed
+
+| [Case](docs/specs/factory-readiness.md#acceptance-demonstrations) | Check |
+| --- | --- |
+| Self-hosting | Build the published recovery change in a fresh clone and rerun assessment. |
+| Delivery | Start with a specification alone, complete successive iterations, verify every observation in a clean checkout and repeat without committing. |
+| Evolution and maintenance | Extend the specification, then inject and detect a regression. Check the new and original behavior after each delivery. |
+| Recovery | Demonstrate a failed candidate, invalid review, interruption between tasks and before push, and a bounded stop with remaining work. Use local remotes and real verdicts. |
 
 ## Next task
 
-Use the bounded run on Olivia to recover a reviewed commit after interruption before push. The original verdict currently lives only in the agent's context. Prove recovery from a fresh session without duplicate publication. Then exercise the remaining delivery, evolution, repair and stop cases against a disposable product.
+Confirm self-hosting, then use the same entry point on a disposable product. Record the [required evidence](docs/specs/factory-readiness.md#evidence) by requirement and revision.
 

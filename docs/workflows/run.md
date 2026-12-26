@@ -23,7 +23,17 @@ Set `$factory` to the absolute Olivia checkout path and work from the product ro
 5. **Repeat** immediately after each confirmed publication. Report the verdict, commit and destination, end that iteration and return to step 1 without an operator prompt. On a fresh session resume with the same request and original START, reading the repository again. A new run after a deliberate change of requirements or budget starts at the current published tip.
 
 ```powershell
-cmake -DSPEC=SPEC.md -DDEST=origin/refs/heads/main -DLIMIT=6 -P "$factory/tools/run.cmake"
+cmake "-DSPEC=SPEC.md" "-DDEST=origin/refs/heads/main" -DLIMIT=6 -P "$factory/tools/run.cmake"
 ```
 
 An assessment can succeed with missing checks. Only the agent's comparison of all requirements with passing evidence at the published revision establishes delivery. Keep the [readiness report](../specs/factory-readiness.md#evidence) separate from individual product handoffs.
+
+## Interrupted publication
+
+On restart run the assessment first. If local and remote tips already match, continue assessing that revision. If they differ, inspect the current branch, remote URL, upstream, `git log -1 --format="%H %P %T"` and the record at `git rev-parse --git-path olivia-pending`. Only retry when the remote is the sole parent, the stored review covers that parent and committed tree, and the original destination is still authorized. Use the same checkout and destination.
+
+```powershell
+cmake -DRESUME=ON "-DDEST=origin/refs/heads/main" -P "$factory/tools/publish.cmake"
+```
+
+This push-only operation uses the saved verdict and verification record, checks the hooks and confirms the tip. Reassess from the original START. If the record is missing or inconsistent, stop and report both tips and the missing evidence. Never recreate the verdict or commit again to resolve a push failure.
