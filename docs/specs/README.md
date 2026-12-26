@@ -10,6 +10,8 @@ Olivia **must** support its own development through the same process it uses for
 
 The [factory readiness criteria](factory-readiness.md) define how Olivia demonstrates that it can repeat this process for another product and for itself.
 
+[Product development and continuous improvement](product-development.md) defines how Olivia starts from a product's `SPEC.md`, maintains its documentation, uses its toolchain, improves the factory during development and demonstrates delivery of a playable game.
+
 ## First use case
 
 Olivia **must** [verify its own Markdown documentation](documentation-verification.md) so a broken local link can block an iteration before commit and push.
