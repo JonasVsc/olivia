@@ -1,8 +1,9 @@
 # Run the factory entry point against the same isolated checkout and remote
 # as the individual hook tests. A failed operation must explain the blocker.
+set(publisher "${CMAKE_CURRENT_LIST_DIR}/../tools/publish.cmake")
 function(publish expected)
     execute_process(COMMAND "${CMAKE_COMMAND}" ${ARGN}
-        -P "${CMAKE_CURRENT_LIST_DIR}/../tools/publish.cmake"
+        -P "${publisher}"
         WORKING_DIRECTORY "${repo}" RESULT_VARIABLE status
         OUTPUT_VARIABLE output ERROR_VARIABLE errors TIMEOUT 30)
     if(expected STREQUAL "success")
@@ -142,18 +143,29 @@ expect_local_and_remote("${local}" "${published}")
 publish("success" -DPUSH_ONLY=ON "${retry}")
 expect_local_and_remote("${local}" "${local}")
 
-# Olivia's master fallback cannot push an earlier unpublished commit.
-# Once the remote has the reviewed base, push only to origin/master.
+# A separate product loses its upstream after assessment. Even if the
+# requested destination matches, only Olivia itself may use the fallback.
 git(_ branch --unset-upstream)
 git(_ branch -m master)
-git(_ --git-dir=${remote} update-ref refs/heads/master "${published}")
+git(_ --git-dir=${remote} update-ref refs/heads/master "${local}")
 file(APPEND "${repo}/PLAN.md" "Master handoff\n")
 git(_ add PLAN.md)
 git(staged write-tree)
 set(fallback "-DREVIEW=APPROVED ${local} ${staged}")
 verify_candidate("success")
-publish("Remote tip is not the reviewed base" "${message}" "${fallback}")
+publish("No unambiguous upstream" "${message}" "${fallback}" -DDEST=origin/refs/heads/master)
 git(master rev-parse HEAD)
+git(tip --git-dir=${remote} rev-parse refs/heads/master)
+if(master STREQUAL local OR NOT tip STREQUAL local)
+    message(FATAL_ERROR "Used Olivia fallback for a different product")
+endif()
+
+# Run from Olivia's tools in its own checkout. The master fallback still
+# cannot push an earlier unpublished commit over a different remote tip.
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../tools" DESTINATION "${repo}" PATTERN "check.cmake" EXCLUDE)
+set(publisher "${repo}/tools/publish.cmake")
+git(_ --git-dir=${remote} update-ref refs/heads/master "${published}")
+publish("Remote tip is not the reviewed base" -DPUSH_ONLY=ON "${fallback}")
 git(tip --git-dir=${remote} rev-parse refs/heads/master)
 if(NOT tip STREQUAL published)
     message(FATAL_ERROR "Advanced master over an unrelated commit")

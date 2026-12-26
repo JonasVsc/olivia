@@ -1,10 +1,10 @@
 # Building Olivia (Informative)
 
-Olivia is a software factory in development. We use [Ralph for Olivia](ralph.md) to build it one task at a time. Start each iteration in a fresh chat in this repository. A sufficient opening prompt is “Continue Olivia for one iteration.”
+Olivia is a software factory in development. We use [Ralph for Olivia](ralph.md) to build it one task at a time. For a single iteration start a fresh chat with “Continue Olivia for one iteration.” For automatic repetition use the [bounded run](run.md).
 
 ## Working direction
 
-The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Follow the [one-iteration requirements](../specs/iteration.md) manually in this repository. Once we can reliably verify a single iteration, consider automating a bounded loop. The [stack decision](../decisions/verification-stack.md) applies to `olivia verify`. The wider factory architecture remains open.
+The [Olivia Specification](../specs/README.md) defines the goal of a self-hosting software factory. Follow the [one-iteration requirements](../specs/iteration.md) in each repository. The [stack decision](../decisions/verification-stack.md) applies to `olivia verify` only.
 
 ## Run one iteration
 

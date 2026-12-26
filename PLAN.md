@@ -2,11 +2,11 @@
 
 ## Current handoff
 
-The [candidate command](docs/workflows/factory-workflow.md#verify-the-candidate) checks the staged tree in isolation. Publication requires a successful check of the reviewed base and tree. Before the fix, a local repair hid a staged failure and [the regression](tests/iteration.cmake) published it to a disposable remote. The test now blocks it, preserves the working repair and permits a verified retry. All nine CTest scenarios passed. No blocker for the next task.
+The [bounded agent run](docs/workflows/run.md) uses the same assessment, verification, review and publication process for Olivia and other repositories. [The new scenario](tests/run.cmake) first failed without the entry point. It now detects stale evidence despite a working repair, checks the destination, reports budget exhaustion and leaves local edits intact. Review caught an unintended master fallback in separate products. Reproduced it at assessment and push and restricted it to Olivia's own checkout. No blocker for the next task.
 
 The [readiness demonstrations](docs/specs/factory-readiness.md#acceptance-demonstrations) remain open. Unit and integration tests with fixture verdicts do not establish readiness.
 
 ## Next task
 
-Provide a common entry point for an agent to drive successive verified iterations in Olivia and a separate repository. Reassess requirements against fresh evidence, preserve unrelated edits and handle limits, blocked work and interrupted publication. Then demonstrate delivery, evolution, repair, recovery and self-hosting with independent reviewers.
+Use the bounded run on Olivia to recover a reviewed commit after interruption before push. The original verdict currently lives only in the agent's context. Prove recovery from a fresh session without duplicate publication. Then exercise the remaining delivery, evolution, repair and stop cases against a disposable product.
 

@@ -34,7 +34,7 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Git REQUIRED)
-    foreach(action IN ITEMS commit push iteration)
+    foreach(action IN ITEMS commit push iteration run)
         add_test(NAME factory.${action} COMMAND "${CMAKE_COMMAND}"
             "-DOLIVIA=$<TARGET_FILE:olivia>" "-DGIT=${GIT_EXECUTABLE}"
             "-DACTION=${action}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/publication.cmake")
