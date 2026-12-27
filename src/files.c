@@ -11,6 +11,7 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include <io.h>
 #include <windows.h>
 #else
 #include <dirent.h>
@@ -18,10 +19,6 @@
 #endif
 
 enum kind { MISSING, REGULAR, DIRECTORY, REDIRECT, UNREADABLE };
-
-// A linked target only contributes headings. Never follow its links here.
-static bool read_document(struct verification *run, const char *path,
-                          bool (*check)(const struct document *));
 
 // A resolved target may use a differently cased extension in the URL.
 static bool markdown_target(const char *path) {
@@ -106,6 +103,31 @@ static enum kind file_kind(const char *path) {
 
 static FILE *open_document(const char *path) { return fopen(path, "rb"); }
 #endif
+
+bool identify_file(const char *path, struct file_id *id) {
+  if (file_kind(path) != REGULAR)
+    return false;
+#ifdef _WIN32
+  FILE *file = open_document(path);
+  if (!file)
+    return false;
+  BY_HANDLE_FILE_INFORMATION info;
+  bool ok =
+      GetFileInformationByHandle((HANDLE)_get_osfhandle(_fileno(file)), &info);
+  fclose(file);
+  if (!ok)
+    return false;
+  id->volume = info.dwVolumeSerialNumber;
+  id->index = ((uint64_t)info.nFileIndexHigh << 32) | info.nFileIndexLow;
+#else
+  struct stat info;
+  if (lstat(path, &info) != 0)
+    return false;
+  id->volume = info.st_dev;
+  id->index = info.st_ino;
+#endif
+  return true;
+}
 
 static int hex_digit(char c) {
   if (c >= '0' && c <= '9')
@@ -197,7 +219,8 @@ static const struct heading_index *load_headings(const struct document *doc,
   return ok ? find_headings(doc->run, path) : nullptr;
 }
 
-const char *check_link(const struct document *doc, const char *url) {
+const char *check_link(const struct document *doc, cmark_node *link, int line) {
+  const char *url = cmark_node_get_url(link);
   const char *source = doc->path;
   size_t size = strlen(url) + 1;
   char *decoded = allocate(size);
@@ -218,10 +241,17 @@ const char *check_link(const struct document *doc, const char *url) {
   bool same_file = !*decoded;
   bool markdown = same_file;
   const char *error = resolve_path(path, decoded, &markdown);
+  const char *target = same_file ? source : path;
+  if (!error && doc->run->guide &&
+      cmark_node_get_type(link) == CMARK_NODE_LINK) {
+    if (markdown)
+      error = record_guide(doc->run->guide, link, line, target);
+    else if (markdown_target(target))
+      error = "expected a Markdown file";
+  }
   const char *fragment = strchr(url, '#');
   if (!error && markdown && fragment && fragment[1]) {
-    const struct heading_index *index =
-        load_headings(doc, same_file ? source : path);
+    const struct heading_index *index = load_headings(doc, target);
     if (!index)
       error = "cannot check headings";
     else if (!decode(decoded, fragment + 1, false))
@@ -251,8 +281,8 @@ static size_t normalize(char *text, size_t size) {
   return length;
 }
 
-static bool read_document(struct verification *run, const char *path,
-                          bool (*check)(const struct document *)) {
+bool read_document(struct verification *run, const char *path,
+                   bool (*check)(const struct document *)) {
   FILE *file = open_document(path);
   if (!file) {
 #ifdef _WIN32

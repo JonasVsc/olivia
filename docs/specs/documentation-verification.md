@@ -8,6 +8,8 @@ Run `olivia verify` from the repository root. The command **must** check every `
 
 Verification **must not** modify files, change Git state, or access the network.
 
+Olivia's [guidance graph](iteration.md#guidance-graph) has a separate `olivia context` check. Ordinary documentation may contain repeated links and cycles.
+
 ## Local links
 
 The verifier **must** check inline Markdown links and images. It **must** ignore examples inside code spans and code blocks, URLs with a scheme such as `https:` or `mailto:`, and network paths starting with `//`.

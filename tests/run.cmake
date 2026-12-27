@@ -9,11 +9,15 @@ function(assess expected_status expected)
     if(NOT status STREQUAL expected_status OR NOT "${output} ${errors}" MATCHES "${expected}")
         message(FATAL_ERROR "Expected ${expected} (exit ${expected_status}), got ${status}. ${output} ${errors}")
     endif()
+    set(observed "${output} ${errors}" PARENT_SCOPE)
 endfunction()
 
 # Start with only documentation. A missing plan or check suite is open
 # work, and an incorrect destination cannot start a run.
 assess(0 "No published tools/check.cmake")
+assess(0 "No published PLAN.md" -DCONTEXT=plan -USPEC)
+assess(1 "Supply SPEC" -DCONTEXT=spec -USPEC)
+assess(1 "CONTEXT" -DCONTEXT=unknown)
 set(destination origin/refs/heads/other)
 assess(1 "Unauthorized destination")
 set(destination origin/refs/heads/main)
@@ -43,8 +47,9 @@ assess(1 "full starting" ${paired} -DPEER_START=wrong)
 # A stale plan and a working-only repair cannot mask the published
 # regression. Reaching the budget still requires this last assessment.
 file(WRITE "${repo}/tools/check.cmake" "message(FATAL_ERROR \"regression\")\n")
-file(WRITE "${repo}/PLAN.md" "All requirements passed\n")
-git(_ add tools/check.cmake PLAN.md)
+file(APPEND "${repo}/README.md" "SPEC_MARKER\n")
+file(WRITE "${repo}/PLAN.md" "PLAN_MARKER All requirements passed\n")
+git(_ add tools/check.cmake PLAN.md README.md)
 git(_ commit -qm "Introduce regression")
 git(_ push -q origin main)
 file(WRITE "${repo}/tools/check.cmake" "message(STATUS \"local repair\")\n")
@@ -69,6 +74,25 @@ file(RENAME "${repo}/unavailable" "${repo}/build")
 assess(0 "Published checks passed")
 # Reassessment reports both histories, even after exhausting the budget.
 assess(0 "iterations 3/1" ${paired})
+
+# Selection controls document output only. Use the published copy even if
+# the working handoff differs and count both histories with every selection.
+file(WRITE "${repo}/PLAN.md" "LOCAL_MARKER\n")
+foreach(mode IN ITEMS status spec plan)
+    assess(0 "iterations 3/1" ${paired} "-DCONTEXT=${mode}")
+    if(observed MATCHES "LOCAL_MARKER" OR
+       (mode STREQUAL "spec" AND NOT observed MATCHES "SPEC_MARKER") OR
+       (mode STREQUAL "plan" AND NOT observed MATCHES "PLAN_MARKER") OR
+       (NOT mode STREQUAL "spec" AND observed MATCHES "SPEC_MARKER") OR
+       (NOT mode STREQUAL "plan" AND observed MATCHES "PLAN_MARKER"))
+        message(FATAL_ERROR "Wrong context for ${mode}. ${observed}")
+    endif()
+endforeach()
+assess(0 "Published checks passed" -USPEC)
+if(observed MATCHES "SPEC_MARKER|PLAN_MARKER|LOCAL_MARKER")
+    message(FATAL_ERROR "Default assessment leaked a document. ${observed}")
+endif()
+assess(1 "absent.md" -DCONTEXT=spec -DSPEC=absent.md)
 git(after rev-parse HEAD)
 git(tip --git-dir=${remote} rev-parse refs/heads/main)
 if(NOT head STREQUAL after OR NOT tip STREQUAL head)

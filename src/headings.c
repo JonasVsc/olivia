@@ -66,9 +66,9 @@ void free_headings(struct verification *run) {
 }
 
 // Text and code leaves include visible labels without markup or destinations.
-static bool visible_text(cmark_node *heading, cmark_strbuf *text) {
+static bool visible_text(cmark_node *root, cmark_strbuf *text) {
   bool ok = true;
-  cmark_iter *it = cmark_iter_new(heading);
+  cmark_iter *it = cmark_iter_new(root);
   while (cmark_iter_next(it) != CMARK_EVENT_DONE) {
     cmark_node *node = cmark_iter_get_node(it);
     cmark_node_type type = cmark_node_get_type(node);
@@ -85,6 +85,28 @@ static bool visible_text(cmark_node *heading, cmark_strbuf *text) {
   }
   cmark_iter_free(it);
   return ok;
+}
+
+bool has_visible_text(cmark_node *node) {
+  cmark_strbuf text = CMARK_BUF_INIT(cmark_get_default_mem_allocator());
+  bool found = false;
+  if (visible_text(node, &text)) {
+    for (int32_t i = 0; i < text.size;) {
+      int32_t c;
+      int bytes = cmark_utf8proc_iterate(text.ptr + i, text.size - i, &c);
+      if (bytes <= 0 || bytes > text.size - i)
+        break;
+      i += bytes;
+      // Some invisible fillers are classified as letters in Unicode.
+      if (u_isalnum(c) &&
+          !u_hasBinaryProperty(c, UCHAR_DEFAULT_IGNORABLE_CODE_POINT)) {
+        found = true;
+        break;
+      }
+    }
+  }
+  cmark_strbuf_free(&text);
+  return found;
 }
 
 // Filter in place after lowercasing. Removing punctuation can join two

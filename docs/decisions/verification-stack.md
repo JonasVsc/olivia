@@ -1,6 +1,6 @@
 # Technology stack for olivia verify (Informative)
 
-Use **C23 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, **cmark 0.31.2** for Markdown and **ICU** for Unicode heading text in the [documentation verifier](../specs/documentation-verification.md). This decision applies to `olivia verify` only.
+Use **C23 with Clang**, **CMake and Ninja** for incremental builds, **CTest** for tests, **cmark 0.31.2** for Markdown and **ICU** for Unicode heading text in the verifier. Both `olivia verify` and `olivia context` use this stack.
 
 ## Language standard
 
@@ -35,7 +35,7 @@ Use the Windows SDK’s `icu.h` and `icu.lib` on Windows. On other platforms ins
 
 ## Windows setup
 
-Use an x64 Visual Studio Developer PowerShell with LLVM, CMake, and Ninja on `PATH`. The bundled LLVM tools are under `$env:VSINSTALLDIR\VC\Tools\Llvm\x64\bin`. cmark’s CMake project detects both C and C++ compilers. Install Git for Windows for the [publication tests and hooks](../workflows/factory-workflow.md#enable-documentation-checks). It provides the shell and `mktemp` used by the hooks.
+Use an x64 Visual Studio Developer PowerShell with LLVM, CMake, and Ninja on `PATH`. The bundled LLVM tools are under `$env:VSINSTALLDIR\VC\Tools\Llvm\x64\bin`. cmark’s CMake project detects both C and C++ compilers. Install Git for Windows for the publication tests and hooks. It provides the shell and `mktemp` used by the hooks.
 
 Configure and build from the repository root with CMake 3.28 or newer. The first configuration downloads cmark. For offline setup with a verified copy of the source, pass `-DFETCHCONTENT_SOURCE_DIR_CMARK=<absolute path to extracted cmark>`.
 
@@ -43,9 +43,10 @@ Configure and build from the repository root with CMake 3.28 or newer. The first
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 .\build\olivia.exe verify
+.\build\olivia.exe context
 ```
 
-The command checks local paths and Markdown headings. It reports symbolic links and reparse points as errors to avoid following redirects outside the repository. Exit status `0` means verification passed, `1` means verification failed, and `2` indicates incorrect command usage.
+The first command after the build checks local paths and Markdown headings. The second checks Olivia's guidance graph separately so other products can use their own indexes. Both reject symbolic links and reparse points to avoid following redirects outside the repository. Exit status `0` means verification passed, `1` means verification failed, and `2` indicates incorrect command usage.
 
 ## Verification checks
 
@@ -54,10 +55,10 @@ Compile Olivia’s targets with `-Wall -Wextra -Wpedantic -Werror`. Keep these f
 ```powershell
 cmake --build build
 ctest --test-dir build --no-tests=error --output-on-failure
-clang-format --dry-run --Werror src/main.c src/files.c src/markdown.c src/headings.c src/verify.h
-clang-tidy -p build src/main.c src/files.c src/markdown.c src/headings.c
+clang-format --dry-run --Werror src/main.c src/files.c src/markdown.c src/headings.c src/context.c src/verify.h
+clang-tidy -p build src/main.c src/files.c src/markdown.c src/headings.c src/context.c
 ```
 
 Include new Olivia sources and headers in [clang-format](../../.clang-format) and run [clang-tidy](../../.clang-tidy) on the translation units that include them. Skip third-party and generated files. Static analysis took a median 330 ms for one C file in the probe, so keep it outside the frequent edit-and-test cycle.
 
-Use CTest to run the [acceptance cases](../specs/documentation-verification.md#acceptance-cases) in temporary directories and assert exit status and diagnostics. For memory and buffer changes, repeat the tests in a separate AddressSanitizer build. Use `build-asan`, `RelWithDebInfo`, and `'-DCMAKE_C_FLAGS=-fsanitize=address -fno-omit-frame-pointer'` with the Clang runtime directory on `PATH`.
+Use CTest to run the acceptance cases in temporary directories and assert exit status and diagnostics. For memory and buffer changes, repeat the tests in a separate AddressSanitizer build. Use `build-asan`, `RelWithDebInfo`, and `'-DCMAKE_C_FLAGS=-fsanitize=address -fno-omit-frame-pointer'` with the Clang runtime directory on `PATH`.

@@ -85,7 +85,7 @@ bool verify_markdown(const struct document *doc) {
     size_t last = (size_t)cmark_node_get_end_column(node);
     size_t remaining = doc->length - (size_t)(line - text);
     bool span = first < last && last <= remaining;
-    if (span && line[last - 1] == ']' &&
+    if (!doc->run->guide && span && line[last - 1] == ']' &&
         (line[first] == '[' || line[first] == '!'))
       continue; // Reference-style link.
     if (span && line[last - 1] == ')') {
@@ -102,9 +102,9 @@ bool verify_markdown(const struct document *doc) {
           ++extra_lines;
     }
     const char *url = cmark_node_get_url(node);
-    if (!*url || external(url))
+    if ((!*url && !doc->run->guide) || external(url))
       continue;
-    const char *reason = check_link(doc, url);
+    const char *reason = check_link(doc, node, number);
     if (reason) {
       diagnostic("%s:%d: %s '", doc->path, number, reason);
       if (span && line[last - 1] == ')')

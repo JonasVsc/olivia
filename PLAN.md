@@ -2,11 +2,13 @@
 
 ## Current handoff
 
-The [context routing plan](docs/plans/context-routing.md) on `refactor` compares the requested eight paths with `master` at `9bcb019`. The index allows combined instructions. Following the workflow links exposed cycles and repeated targets even though `olivia verify` passed. This change records the plan only.
+The [context routing plan](docs/plans/context-routing.md) is implemented on `refactor`. The root offers eight paths and the caller starts a fresh chat for each new outcome. `tools/run.cmake` defaults to status and returns the published specification or plan on request. Olivia's candidate checks now run `olivia context` separately from ordinary documentation verification.
+
+All 11 tests passed in Debug and with AddressSanitizer. Formatting and static analysis passed. The [routing evidence](docs/reports/context-routing.md) records fresh-agent observations, the rejected temporary tree and the limits of static verification. Chat boundaries depend on the caller. No product work or publication was requested.
 
 ## Next task
 
-Review the plan in a fresh chat. Check the eight boundaries, the proposed scope of document uniqueness and the acceptance cases before implementation. Keep the product run below paused during this work.
+Keep the reviewed change local to `refactor`. Await separate authorization before integration or publication. Keep the product run paused.
 
 ## Paused product run
 

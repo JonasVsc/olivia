@@ -3,6 +3,7 @@
 
 #include <cmark.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #ifdef _WIN32
@@ -14,6 +15,7 @@
 // One run owns all cached headings, including targets outside the scan.
 struct verification {
   struct heading_index *headings;
+  struct guide *guide; // Current source during a context check only.
 };
 
 // Borrow path and run. The loader owns the normalized text and parse tree
@@ -27,12 +29,26 @@ struct document {
 };
 
 [[nodiscard]] bool verify_repository(void);
+[[nodiscard]] bool verify_context(void);
+[[nodiscard]] bool read_document(struct verification *run, const char *path,
+                                 bool (*check)(const struct document *));
 [[nodiscard]] bool verify_markdown(const struct document *doc);
+
+// Compare files even when the filesystem accepts aliases for their names.
+struct file_id {
+  uint64_t volume, index;
+};
+[[nodiscard]] bool identify_file(const char *path, struct file_id *id);
 
 // Return a diagnostic or nullptr on success. Check the path before the
 // fragment.
 [[nodiscard]] const char *check_link(const struct document *doc,
-                                     const char *url);
+                                     cmark_node *link, int line);
+// Copy the resolved path before the caller releases it and the parse tree.
+[[nodiscard]] const char *record_guide(struct guide *source, cmark_node *link,
+                                       int line, const char *path);
+// Look for a Unicode letter or digit in the node's visible text.
+[[nodiscard]] bool has_visible_text(cmark_node *node);
 
 // Borrow the parsed document and copy its headings into the run's index.
 [[nodiscard]] bool index_headings(const struct document *doc);
