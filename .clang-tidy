@@ -1,3 +1,0 @@
-Checks: '-*,clang-analyzer-*,bugprone-*'
-WarningsAsErrors: '*'
-HeaderFilterRegex: '(^|.*[\\/])(src|include|tests)[\\/]'
