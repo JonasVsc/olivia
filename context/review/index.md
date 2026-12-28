@@ -9,9 +9,10 @@ defines when an author should request independent review.
 1. List the `*.md` files directly in `context/review/` from the repository
    root. Exclude `index.md` and skip subdirectories.
 2. Read every file in the list. If the list is empty, continue with the task.
-3. Follow the [coding index](../coding/index.md) for C code and tests and
-   the [build index](../build/index.md) for CMake and CTest changes.
-   Apply both when a change spans both areas.
+3. Follow the [coding index](../coding/index.md) for C code and tests,
+   the [testing index](../testing/index.md) for test coverage and results,
+   and the [build index](../build/index.md) for CMake and CTest changes.
+   Apply each index that fits the change.
 
 ## Check the review
 

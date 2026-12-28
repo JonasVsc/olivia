@@ -1,0 +1,55 @@
+# Olivia benchmark reports
+
+Use these reports to compare measured performance across revisions of
+[Olivia](../README.md). Check the workload, build settings, and hardware
+before comparing results from separate reports.
+
+## Reports
+
+No benchmark reports have been published yet.
+
+## Add a report
+
+1. Follow the [measurement guide](../../context/benchmark/measurement.md)
+   to compare the baseline and candidate on the same workload.
+2. Copy the template below into `docs/benchmarks/YYYY-MM-DD-workload.md`.
+   Use the measurement date and a short, descriptive workload name.
+   Keep earlier reports when you repeat a comparison on a new revision.
+3. Replace the prompts with observed results. Include regressions and
+   inconclusive results. Explain any differences in the test environments.
+4. Add a dated link under **Reports** with the workload and a one-line
+   finding. Replace the empty-state sentence when adding the first report.
+   If the comparison supports a [C23 task](../tasks/README.md), link the
+   report from that task's verification section.
+5. Open the report from the list. Check that the commands reproduce the
+   workload and that the measurements support the finding.
+
+## Report template
+
+```markdown
+# Workload name
+
+Measured on YYYY-MM-DD.
+
+## Finding
+
+State what changed and whether the difference exceeded run-to-run variation.
+
+## Reproduction
+
+- Identify both revisions and any local edits.
+- Record the hardware, operating system, compiler, build configuration, and flags.
+- Give the working directory and exact build and measurement commands.
+- Describe the inputs, settings, and where measurement starts and stops.
+- State how you verified both outputs and what you observed.
+- Give the warm-up procedure, run order, run count, and samples per run.
+
+## Measurements
+
+| Metric and unit | Baseline median | Baseline range | Candidate median | Candidate range |
+| --- | --- | --- | --- | --- |
+| Metric | Value | Min to max | Value | Min to max |
+
+Explain what each sample represents. Include or link the per-run results
+and note any trade-offs, unmeasured costs, or limits on the comparison.
+```

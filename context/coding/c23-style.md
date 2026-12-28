@@ -138,14 +138,7 @@ indicated. Check the original position array after each call.
 
 ## Verify performance changes
 
-- **Build time.** Use the [incremental build checks](../build/cmake.md#check-incremental-builds)
-  to measure how a change affects recompilation and linking.
-- **Frame time.** Compare optimized builds on the same hardware with the
-  same scene, input, seed, and settings. Warm up, repeat, and report median
-  and 99th percentile frame times in milliseconds. Separate processor work,
-  graphics work, and waits. Check output equivalence and allocation counts.
-  Time startup separately if work moved there.
-- **Trade-offs.** Report the workload, run count, baseline, new values,
-  units, and any unmeasured costs. If an optimization slows builds, isolate
-  it in the affected module and compare both costs against project budgets
-  when available.
+Follow the [benchmark guide](../benchmark/measurement.md) to check output
+equivalence and measure runtime and build costs. If an optimization slows
+builds, isolate it in the affected module and compare both costs against
+project budgets when available.

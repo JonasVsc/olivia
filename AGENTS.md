@@ -26,6 +26,8 @@ at the repository root.
 | Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |
 | Deliver a change to the Olivia C23 project | [Project documentation](docs/README.md) and [documentation index](context/documentation/index.md) | [Task recording guide](context/documentation/project-tasks.md) and [task log](docs/tasks/README.md) |
 | Write, review, or optimize C23 code, headers, or tests | [Coding index](context/coding/index.md) | Module contracts, callers, tests, and build targets |
+| Design, run, debug, or review tests | [Testing index](context/testing/index.md) | Behavior contracts, regression cases, fixtures, and test results |
+| Design, run, or review a benchmark or verify a performance change | [Benchmark index](context/benchmark/index.md) | Workload, baseline, build settings, and measurements |
 | Configure, change, review, or troubleshoot the build | [Build index](context/build/index.md) | CMake files, presets, toolchains, and continuous integration jobs |
 | Review a code, test, or build change | [Review index](context/review/index.md) and the applicable technical guides | User requirements, the patch, and affected callers |
 | Change development tools | Manifests, scripts, or configuration | Continuous integration jobs and setup instructions |

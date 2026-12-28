@@ -41,6 +41,11 @@ Run them in PowerShell from the repository root.
 | Build | Define targets and their dependencies with CMake. |
 | Testing | Register project tests with CTest. |
 
+## Benchmarks
+
+See the [benchmark reports](benchmarks/README.md) for performance
+comparisons, reproduction steps, and a template for new measurements.
+
 ## Completed work
 
 Open the [C23 task log](tasks/README.md) to find a completed change by

@@ -1,9 +1,11 @@
 # Record a completed C23 task
 
 Use this guide when delivering work on the [Olivia C23 project](../../docs/README.md).
-Keep current project documentation in `docs/` and historical evidence in
-`docs/tasks/`. The author records one verified outcome per task, regardless
-of how many commits or review rounds it took.
+Keep current project documentation in `docs/` and task records in
+`docs/tasks/`. For [benchmark reports](../../docs/benchmarks/README.md),
+summarize the finding in the related task and link to the full measurements.
+The author records one verified outcome per task, regardless of how many
+commits or review rounds it took.
 
 ## Decide what belongs
 

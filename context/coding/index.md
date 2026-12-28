@@ -14,14 +14,14 @@ how CTest runs the tests, follow the [build index](../build/index.md).
 
 ## Check the change
 
-Derive test cases from the public contract. When you implement a behavior
-change, add or update focused tests for successful calls, boundaries, and
-failure paths. For a bug fix, reproduce the failure with a regression test
-before applying the fix when possible.
+When you change behavior, follow the [testing index](../testing/index.md)
+to add or update focused tests. For a bug fix, reproduce the failure with
+a regression test before applying the fix when possible.
 
 Build the affected targets, check public headers in isolation, and run the
-tests yourself. For performance changes, compare the same workload before
-and after the change. Report which checks ran and what remains unverified.
+tests yourself. For performance changes, follow the
+[benchmark index](../benchmark/index.md) to compare the same workload
+before and after the change. Report which checks ran and what remains unverified.
 If you wrote the change, use the [review criteria](../../AGENTS.md#verify-the-result)
 to decide when to involve a second agent.
 

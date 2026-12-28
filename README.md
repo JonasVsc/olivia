@@ -14,6 +14,8 @@ in a scratch directory to check your toolchain.
 | Task | Start here | Reference |
 | --- | --- | --- |
 | Write, review, or optimize C code and tests | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
+| Design, run, debug, or review tests | [Testing index](context/testing/index.md) | [Design and run focused tests](context/testing/test-cases.md) |
+| Run a benchmark or verify a performance change | [Benchmark index](context/benchmark/index.md) | [Compare performance](context/benchmark/measurement.md) |
 | Configure, change, or troubleshoot the build | [Build index](context/build/index.md) | [CMake guide](context/build/cmake.md) |
 | Review a code, test, or build change | [Review index](context/review/index.md) | [Independent review](context/review/independent-review.md) |
 | Record a completed C23 task | [Task recording guide](context/documentation/project-tasks.md) | [C23 task log](docs/tasks/README.md) |
