@@ -21,6 +21,7 @@ at the repository root.
 
 | Task | Start with | Consult as needed |
 | --- | --- | --- |
+| Create, revise, or review a work plan | [Planning index](context/planning/index.md) | Requested outcome, affected files, dependencies, and verification steps |
 | Explain behavior | Entry point or named symbol | Callers and examples |
 | Fix a bug | Failing case and the code it exercises | Fixtures, logs, and boundary conditions |
 | Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |

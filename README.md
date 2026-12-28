@@ -13,6 +13,7 @@ in a scratch directory to check your toolchain.
 
 | Task | Start here | Reference |
 | --- | --- | --- |
+| Create, revise, or review a work plan | [Planning index](context/planning/index.md) | [Plan a change](context/planning/work-plan.md) |
 | Write, review, or optimize C code and tests | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
 | Design, run, debug, or review tests | [Testing index](context/testing/index.md) | [Design and run focused tests](context/testing/test-cases.md) |
 | Run a benchmark or verify a performance change | [Benchmark index](context/benchmark/index.md) | [Compare performance](context/benchmark/measurement.md) |
