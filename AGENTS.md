@@ -1,0 +1,47 @@
+# Olivia agent guide
+
+Load context on demand. Start with the user's goal, then use the task table
+to find the instructions and evidence you need. Paths in this guide start
+at the repository root.
+
+## Find the right guidance
+
+1. Identify the requested outcome, constraints, and any files, symbols, or
+   error messages the user named.
+2. Select every applicable row in the table. For example, a bug fix that
+   changes a tutorial calls for both the bug fix and documentation rows.
+3. Open each applicable index before starting that part of the task. Follow
+   its instructions to read all the guides in that directory and apply the
+   relevant rules.
+4. Check the path from the repository root to each file you plan to edit
+   for additional `AGENTS.md` instructions. More specific instructions take
+   precedence within their directory tree.
+
+## Choose sources by task
+
+| Task | Start with | Consult as needed |
+| --- | --- | --- |
+| Explain behavior | Entry point or named symbol | Callers and examples |
+| Fix a bug | Failing case and the code it exercises | Fixtures, logs, and boundary conditions |
+| Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |
+| Change the build or development tools | Manifests, scripts, or configuration | Continuous integration jobs and setup instructions |
+| Write, edit, or review documentation or specifications | [Documentation index](context/documentation/index.md) | Requirements, examples, and implementation |
+| Create a commit or write, edit, or review a commit message | [Commit index](context/commits/index.md) and the relevant diff | Related issues and scope names in recent commits |
+
+## Expand context as needed
+
+- Start with the files the user named. If the target is unclear, search
+  filenames and exact terms, then read the matching sections.
+- If `context/index.md` exists, consult it for relevant notes. Skip missing
+  sources. In a new repository, avoid assuming a technology stack or
+  creating placeholder files.
+- When the task changes or a dependency leads to another directory, check
+  which instructions apply there. Open additional sources only to answer
+  a specific question.
+
+## Verify the result
+
+Check claims about current behavior against the available code and tests.
+Run the smallest check that demonstrates the requested outcome. Report what
+you verified, any discrepancies that affect the task, and any uncertainty
+that remains.
