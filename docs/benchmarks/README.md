@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Static mesh and triangle replay](2026-12-28-mesh.md)
+  measured a 0.1576 ms median mesh frame interval and a 249.5 ms median
+  module rebuild after changing camera speed.
 - [2026-12-28 — Independent game and editor](2026-12-28-editor.md)
   measured a median 304.019 ms from saving C23 to presenting the replacement.
 - [2026-12-27 — Minimal game on Windows](2026-12-27-minimal-game.md)

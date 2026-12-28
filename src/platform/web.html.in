@@ -8,14 +8,43 @@
     canvas { width: 100vw; height: 100dvh; display: block; }
     output { position: absolute; inset: 1rem auto auto 1rem; }
 </style>
-<canvas aria-label="Move the triangle with WASD or the arrow keys"></canvas>
+<canvas aria-label="Use WASD or the arrow keys"></canvas>
 <output></output>
 <script type="module">
 const canvas = document.querySelector("canvas");
+const mesh = "@shader@" === "mesh";
 let animation;
 function fail(error) {
     cancelAnimationFrame(animation);
     document.querySelector("output").textContent = error.message || String(error);
+}
+
+function uploadMesh(device, game) {
+    const count = game.vertex_count(), indexCount = game.index_count();
+    const xyz = game.positions() >>> 0, elements = game.indices() >>> 0;
+    const memory = game.memory.buffer;
+    if (count < 1 || count > 65535 || indexCount < 1 || indexCount % 3 ||
+        !xyz || xyz % 4 || xyz + count * 12 > memory.byteLength ||
+        !elements || elements % 2 || elements + indexCount * 2 > memory.byteLength) {
+        throw new Error("Invalid mesh layout.");
+    }
+    const positions = new Float32Array(memory, xyz, count * 3);
+    const indices = new Uint16Array(memory, elements, indexCount);
+    if (!positions.every(Number.isFinite) || indices.some(i => i >= count)) {
+        throw new Error("Invalid mesh data.");
+    }
+    function upload(data, usage) {
+        // A final odd triangle leaves two padding bytes in the index buffer.
+        const size = Math.ceil(data.byteLength / 4) * 4;
+        const buffer = device.createBuffer({ size, usage, mappedAtCreation: true });
+        new data.constructor(buffer.getMappedRange(), 0, data.length).set(data);
+        buffer.unmap();
+        return buffer;
+    }
+    return {
+        vertices: upload(positions, GPUBufferUsage.VERTEX),
+        indices: upload(indices, GPUBufferUsage.INDEX), indexCount
+    };
 }
 
 async function renderer() {
@@ -30,13 +59,22 @@ async function renderer() {
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format });
     const module = device.createShaderModule({ code: `@wgsl@` });
-    const pipeline = await device.createRenderPipelineAsync({
+    const descriptor = {
         layout: "auto",
         vertex: { module, entryPoint: "vertexMain" },
         fragment: { module, entryPoint: "fragmentMain", targets: [{ format }] }
-    });
+    };
+    if (mesh) {
+        descriptor.vertex.buffers = [{
+            arrayStride: 12, attributes: [{ format: "float32x3", offset: 0, shaderLocation: 0 }]
+        }];
+        descriptor.depthStencil = {
+            format: "depth24plus", depthWriteEnabled: true, depthCompare: "less"
+        };
+    }
+    const pipeline = await device.createRenderPipelineAsync(descriptor);
     const buffer = device.createBuffer({
-        size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+        size: mesh ? 64 : 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
     const group = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
@@ -47,34 +85,59 @@ async function renderer() {
     };
     const passInfo = { colorAttachments: [attachment] };
     const commands = [null];
+    let depth;
     function resize() {
         const limit = device.limits.maxTextureDimension2D;
-        const ratio = Math.min(devicePixelRatio, limit / innerWidth, limit / innerHeight);
-        canvas.width = Math.max(1, Math.floor(innerWidth * ratio));
-        canvas.height = Math.max(1, Math.floor(innerHeight * ratio));
+        const ratio = Math.min(devicePixelRatio, limit / Math.max(1, innerWidth),
+                               limit / Math.max(1, innerHeight));
+        canvas.width = Math.floor(innerWidth * ratio);
+        canvas.height = Math.floor(innerHeight * ratio);
+        if (mesh && canvas.width && canvas.height) {
+            depth?.destroy();
+            depth = device.createTexture({
+                size: [canvas.width, canvas.height], format: descriptor.depthStencil.format,
+                usage: GPUTextureUsage.RENDER_ATTACHMENT
+            });
+            passInfo.depthStencilAttachment = {
+                view: depth.createView(), depthClearValue: 1,
+                depthLoadOp: "clear", depthStoreOp: "discard"
+            };
+        }
     }
     resize();
     addEventListener("resize", resize);
-    return transform => {
+    function draw(transform, geometry) {
         device.queue.writeBuffer(buffer, 0, transform);
         attachment.view = context.getCurrentTexture().createView();
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass(passInfo);
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        pass.draw(3);
+        if (geometry) {
+            pass.setVertexBuffer(0, geometry.vertices);
+            pass.setIndexBuffer(geometry.indices, "uint16");
+            pass.drawIndexed(geometry.indexCount);
+        } else {
+            pass.draw(3);
+        }
         pass.end();
         commands[0] = encoder.finish();
         device.queue.submit(commands);
-    };
+    }
+    return { device, draw };
 }
 
 async function run() {
-    const [draw, { instance }] = await Promise.all([
+    const [{ device, draw }, { instance }] = await Promise.all([
         renderer(), WebAssembly.instantiateStreaming(fetch("olivia.wasm"))
     ]);
     const { frame, memory } = instance.exports;
-    const transform = new Float32Array(memory.buffer, frame(0, 0, 0, canvas.width, canvas.height), 4);
+    if (mesh !== Boolean(instance.exports.positions)) {
+        throw new Error("The page and Wasm file use different scene layouts.");
+    }
+    const geometry = mesh ? uploadMesh(device, instance.exports) : null;
+    const offset = frame(0, 0, 0, canvas.width, canvas.height);
+    const transform = new Float32Array(memory.buffer, offset >>> 0, mesh ? 16 : 4);
     const keys = new Map([
         ["ArrowLeft", 1], ["ArrowRight", 2], ["ArrowUp", 4], ["ArrowDown", 8],
         ["KeyA", 16], ["KeyD", 32], ["KeyW", 64], ["KeyS", 128]
@@ -102,7 +165,7 @@ async function run() {
               (pressed | pressed >> 4) & 15, canvas.width, canvas.height);
         pressed = 0;
         previous = now;
-        draw(transform);
+        if (canvas.width && canvas.height) draw(transform, geometry);
         animation = requestAnimationFrame(tick);
     }
     animation = requestAnimationFrame(tick);

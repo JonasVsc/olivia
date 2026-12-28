@@ -163,7 +163,15 @@ static module *load_copy(void) {
         reload_release(image);
         return NULL;
     }
-    image->api = query(OLIVIA_ABI);
+    uint32_t abi = OLIVIA_MESH_ABI;
+    image->api = query(abi);
+    if (!image->api) {
+        abi = OLIVIA_ABI;
+        image->api = query(abi);
+    }
+    if (image->api && image->api->abi != abi) {
+        image->api = NULL;
+    }
     return image;
 }
 

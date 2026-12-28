@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.21)
+project(mesh_viewer LANGUAGES C)
+include(CTest)
+set(OLIVIA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Olivia source checkout")
+include("${OLIVIA_ROOT}/cmake/Olivia.cmake")
+olivia_add_game(SOURCES game.c MESH mesh.c TEST test_game.c WASM_TEST wasm.mjs)

@@ -7,15 +7,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Distribution entry point. Return four stable floats until the next call.
+// Packed xyz in meters (+Y up), followed by triangles in a separate array.
+// Supply immutable, correctly aligned arrays for the lifetime of the game
+// or module. Use 1..65535 vertices and a nonzero multiple of three indices
+// whose byte count fits uint32_t. Positions must be finite, indices in range.
+typedef struct olivia_mesh {
+    const float *positions;
+    const uint16_t *indices;
+    uint32_t vertex_count;
+    uint32_t index_count;
+} olivia_mesh;
+
+// Only games with a MESH source define this symbol.
+extern const olivia_mesh olivia_geometry;
+
+// Distribution entry point. Keep the address stable. Return four floats
+// (triangle center and half-extents) or sixteen (mesh view-projection in
+// row order, depth 0..1). Read the values before the next call.
 const float *olivia_frame(double elapsed_s, input_sample input, uint32_t width, uint32_t height);
 
-enum { OLIVIA_ABI = 1 };
+enum { OLIVIA_ABI = 1, OLIVIA_MESH_ABI = 2 };
 
 // Native development modules borrow zeroed, host-owned storage. Keep only
 // values in it. Bump layout for every incompatible change, even at equal size.
-// Start at normalized travel coordinates [-1,1]. Frame returns clip center
-// and half-extents in state, valid until the next call. Never retain callbacks,
+// Start at normalized travel coordinates [-1,1] for triangles or (0,0)
+// for meshes. Frame returns the corresponding olivia_frame layout in state,
+// valid until the next call or replacement. Never retain callbacks,
 // start asynchronous work or transfer allocation ownership across this ABI.
 typedef struct olivia_api {
     uint32_t abi;
@@ -26,6 +43,12 @@ typedef struct olivia_api {
     const float *(*frame)(void *state, double elapsed_s, input_sample input,
                           uint32_t width, uint32_t height);
 } olivia_api;
+
+// ABI 2 returns &descriptor.base. ABI 1 returns just an olivia_api.
+typedef struct olivia_mesh_api {
+    olivia_api base;
+    const olivia_mesh *mesh;
+} olivia_mesh_api;
 
 typedef const olivia_api *(*olivia_query_fn)(uint32_t abi);
 

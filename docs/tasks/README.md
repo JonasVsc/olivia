@@ -10,3 +10,4 @@ and where to find the related documentation.
 - [Task 002](002.md) — 2026-12-27 — Document the current Olivia C23 behavior
 - [Task 003](003.md) — 2026-12-27 — Run a shared C23 game with Vulkan and WebGPU
 - [Task 004](004.md) — 2026-12-28 — Open independent C23 games and reload gameplay in Olivia Editor
+- [Task 005](005.md) — 2026-12-28 — Orbit a Blender mesh with depth testing in the game, editor and browser

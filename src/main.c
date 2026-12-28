@@ -13,11 +13,20 @@ int main(void) {
 #ifdef OLIVIA_BENCHMARK
     const double start_s = platform_time_s();
 #endif
+#ifdef OLIVIA_MESH_GAME
+    const olivia_mesh *mesh = &olivia_geometry;
+    if (!graphics_valid_mesh(mesh)) {
+        fputs("Invalid mesh data.\n", stderr);
+        return EXIT_FAILURE;
+    }
+#else
+    const olivia_mesh *mesh = NULL;
+#endif
     if (!platform_init()) {
         fputs("Could not open the Olivia window.\n", stderr);
         return EXIT_FAILURE;
     }
-    if (!graphics_init()) {
+    if (!graphics_init(mesh)) {
         platform_shutdown();
         return EXIT_FAILURE;
     }

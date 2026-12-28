@@ -9,10 +9,10 @@ function(olivia_c23 target)
 endfunction()
 
 function(olivia_add_game)
-    cmake_parse_arguments(game "" "TEST;WASM_TEST" "SOURCES;HEADERS" ${ARGN})
+    cmake_parse_arguments(game "" "MESH;TEST;WASM_TEST" "SOURCES;HEADERS" ${ARGN})
     get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
     find_program(slangc slangc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
-    set(shader "${root}/src/graphics/triangle.slang")
+    set(graphics "${root}/src/graphics")
 
     add_library(olivia_api INTERFACE)
     target_include_directories(olivia_api INTERFACE "${root}/include")
@@ -26,18 +26,31 @@ function(olivia_add_game)
     add_executable(olivia)
     olivia_c23(olivia)
     target_link_libraries(olivia PRIVATE olivia_engine olivia_game)
+    if(game_MESH)
+        add_library(olivia_geometry OBJECT "${game_MESH}")
+        olivia_c23(olivia_geometry)
+        target_link_libraries(olivia_geometry PRIVATE olivia_api)
+        target_link_libraries(olivia PRIVATE olivia_geometry)
+        target_compile_definitions(olivia PRIVATE OLIVIA_MESH_GAME)
+    endif()
 
     if(CMAKE_SYSTEM_PROCESSOR STREQUAL "wasm32")
         target_sources(olivia PRIVATE "${root}/src/platform/web.c")
         target_link_options(olivia PRIVATE -nostdlib -Wl,--no-entry,--export=frame,--export-memory)
         set_target_properties(olivia PROPERTIES SUFFIX ".wasm")
-        add_custom_command(OUTPUT triangle.wgsl
-            COMMAND "${slangc}" "${shader}" -target wgsl -DWEBGPU=1 -o triangle.wgsl
-            DEPENDS "${shader}" "${slangc}" VERBATIM)
+        set(shader triangle)
+        if(game_MESH)
+            set(shader mesh)
+            target_link_options(olivia PRIVATE
+                -Wl,--export=positions,--export=indices,--export=vertex_count,--export=index_count)
+        endif()
+        add_custom_command(OUTPUT ${shader}.wgsl
+            COMMAND "${slangc}" "${graphics}/${shader}.slang" -target wgsl -DWEBGPU=1 -o ${shader}.wgsl
+            DEPENDS "${graphics}/${shader}.slang" "${slangc}" VERBATIM)
         add_custom_command(OUTPUT index.html
             COMMAND "${CMAKE_COMMAND}" "-Dtemplate=${root}/src/platform/web.html.in"
-                    -P "${root}/cmake/web.cmake"
-            DEPENDS triangle.wgsl "${root}/src/platform/web.html.in" "${root}/cmake/web.cmake" VERBATIM)
+                    "-Dshader=${shader}" -P "${root}/cmake/web.cmake"
+            DEPENDS ${shader}.wgsl "${root}/src/platform/web.html.in" "${root}/cmake/web.cmake" VERBATIM)
         target_sources(olivia PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/index.html")
         if(BUILD_TESTING AND game_WASM_TEST)
             find_program(node node REQUIRED)
@@ -47,14 +60,17 @@ function(olivia_add_game)
         endif()
     elseif(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_package(Vulkan REQUIRED)
-        add_custom_command(OUTPUT triangle_spv.h
-            COMMAND "${slangc}" "${shader}" -target spirv -profile spirv_1_5
-                    -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name triangle_spv
-                    -o triangle_spv.tmp.h
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different triangle_spv.tmp.h triangle_spv.h
-            DEPENDS "${shader}" "${slangc}" BYPRODUCTS triangle_spv.tmp.h VERBATIM)
-        add_library(olivia_desktop OBJECT "${root}/src/graphics/vulkan.c"
-                    "${CMAKE_CURRENT_BINARY_DIR}/triangle_spv.h")
+        add_library(olivia_desktop OBJECT "${graphics}/vulkan.c" "${graphics}/mesh.c")
+        # The editor can open either kind of project with the same executable.
+        foreach(shader triangle mesh)
+            add_custom_command(OUTPUT ${shader}_spv.h
+                COMMAND "${slangc}" "${graphics}/${shader}.slang" -target spirv -profile spirv_1_5
+                        -fvk-use-entrypoint-name -source-embed-style u32 -source-embed-name ${shader}_spv
+                        -o ${shader}_spv.tmp.h
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${shader}_spv.tmp.h ${shader}_spv.h
+                DEPENDS "${graphics}/${shader}.slang" "${slangc}" BYPRODUCTS ${shader}_spv.tmp.h VERBATIM)
+            target_sources(olivia_desktop PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${shader}_spv.h")
+        endforeach()
         olivia_c23(olivia_desktop)
         target_link_libraries(olivia_desktop PUBLIC olivia_api)
         target_include_directories(olivia_desktop PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
@@ -79,6 +95,9 @@ function(olivia_add_game)
             add_executable(test_game "${game_TEST}")
             olivia_c23(test_game)
             target_link_libraries(test_game PRIVATE olivia_engine olivia_game)
+            if(game_MESH)
+                target_link_libraries(test_game PRIVATE olivia_geometry)
+            endif()
             add_test(NAME olivia_game COMMAND test_game)
         endif()
 
@@ -89,8 +108,12 @@ function(olivia_add_game)
             olivia_c23(olivia_module)
             target_compile_definitions(olivia_module PRIVATE OLIVIA_MODULE)
             target_link_libraries(olivia_module PRIVATE olivia_engine)
+            if(game_MESH)
+                set_target_properties(olivia_geometry PROPERTIES POSITION_INDEPENDENT_CODE ON)
+                target_link_libraries(olivia_module PRIVATE olivia_geometry)
+            endif()
             set(inputs)
-            foreach(input IN LISTS game_SOURCES game_HEADERS)
+            foreach(input IN LISTS game_SOURCES game_HEADERS game_MESH)
                 get_filename_component(path "${input}" ABSOLUTE)
                 list(APPEND inputs "${path}")
             endforeach()
@@ -105,7 +128,7 @@ function(olivia_add_game)
             target_compile_definitions(olivia_editor PRIVATE OLIVIA_CONFIG="$<CONFIG>")
             target_link_libraries(olivia_editor PRIVATE olivia_desktop Threads::Threads ${CMAKE_DL_LIBS})
             if(BUILD_TESTING)
-                add_executable(test_editor "${root}/tests/editor.c" "${editor}/session.c")
+                add_executable(test_editor "${root}/tests/editor.c" "${editor}/session.c" "${graphics}/mesh.c")
                 olivia_c23(test_editor)
                 target_include_directories(test_editor PRIVATE "${editor}")
                 target_link_libraries(test_editor PRIVATE olivia_api)

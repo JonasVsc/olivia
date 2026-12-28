@@ -37,9 +37,12 @@ static int run(session *s, module **active, double start_s) {
             const bool was_pending = pending != NULL;
             const double begin = platform_time_s();
             const session_result status = session_install(s, candidate->api);
-            if (status == SESSION_INVALID) {
+            if (status == SESSION_REOPEN) {
                 reload_release(candidate);
-                fputs("Rejected module ABI, callbacks or storage. Keeping current game.\n", stderr);
+                fputs("Scene or geometry changed. Reopen the project to install.\n", stderr);
+            } else if (status == SESSION_INVALID) {
+                reload_release(candidate);
+                fputs("Rejected module ABI, callbacks, storage or mesh. Keeping current game.\n", stderr);
             } else {
                 reload_release(pending);
                 pending = NULL;
@@ -78,9 +81,11 @@ static int run(session *s, module **active, double start_s) {
         }
 #endif
         if (first || swapped || mouse.toggle || mouse.released) {
-            fprintf(stderr, "%s %s x=%.7f y=%.7f end_s=%.7f swap_ms=%.4f startup_ms=%.3f\n",
+            const bool mesh = session_mesh(s) != NULL;
+            fprintf(stderr, "%s %s %s=%.7f %s=%.7f end_s=%.7f swap_ms=%.4f startup_ms=%.3f\n",
                     first ? "Opened" : swapped ? "Reloaded" : "Input",
-                    s->playing ? "Play" : "Edit", t[0], t[1], end, pause_ms,
+                    s->playing ? "Play" : "Edit", mesh ? "m00" : "x", t[0],
+                    mesh ? "m02" : "y", mesh ? t[2] : t[1], end, pause_ms,
                     first ? (end - start_s) * 1000 : 0);
             first = false;
         }
@@ -99,9 +104,9 @@ int main(int argc, char **argv) {
     session s = {0};
     int result = EXIT_FAILURE;
     if (session_install(&s, active->api) != SESSION_READY) {
-        fputs("Invalid initial game ABI or storage.\n", stderr);
+        fputs("Invalid initial game ABI, storage or mesh.\n", stderr);
     } else if (platform_init()) {
-        if (graphics_init()) {
+        if (graphics_init(session_mesh(&s))) {
             result = run(&s, &active, start_s);
             graphics_shutdown();
         }

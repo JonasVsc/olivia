@@ -5,7 +5,7 @@ Blender, and developers edit and play a game without restarting the editor
 after each code change. Keep compilation, loading and frame times low as
 each capability lands.
 
-Task 004 is complete. Tasks 005 through 010 are planned. See the [specification](specification.md)
+Tasks 004 and 005 are complete. Tasks 006 through 010 are planned. See the [specification](specification.md)
 for current behavior and the [task log](tasks/README.md) for verified results.
 
 ## Delivery sequence
@@ -13,7 +13,7 @@ for current behavior and the [task log](tasks/README.md) for verified results.
 | Task | Outcome | Demonstration |
 | --- | --- | --- |
 | [004](tasks/004.md) | Independent game projects, desktop editor and C23 hot reload | Position the triangle, enter Play, change its speed in C and continue from the same position. |
-| 005 | 3D camera, depth testing and the first Blender mesh | Move the camera around a static mesh exported from Blender and check scale, orientation and occlusion. |
+| [005](tasks/005.md) | 3D camera, depth testing and the first Blender mesh | [Orbit a static mesh exported from Blender](README.md#orbit-a-blender-mesh) and check scale, orientation and occlusion. |
 | 006 | Incremental asset compiler and optimized binary formats | Change one source asset, rebuild only affected outputs and load the result in a standalone game without Blender. |
 | 007 | Physically based rendering (PBR), materials, textures and lighting | Compare a reference scene across Vulkan and WebGPU with a fixed camera, lights, exposure and color transform. |
 | 008 | Blender integration and asset hot reload | Edit a mesh or material in Blender and see the update in the running game without resetting the simulation. |

@@ -1,14 +1,15 @@
 # Olivia C23 project
 
-Olivia runs the [minimal game](../examples/minimal_game/game.c) on Windows
-and Linux with Vulkan and in a browser with WebGPU. Move the triangle
-with **WASD** or the **arrow keys**. On desktop, press **Escape** or close
-the window to exit.
+Olivia builds two C23 games for Windows and Linux with Vulkan and for
+browsers with WebGPU. Move the triangle in the default
+[minimal game](../examples/minimal_game/game.c) or orbit a Blender model
+in the [mesh viewer](#orbit-a-blender-mesh). Both use **WASD** or the
+**arrow keys**. On desktop, press **Escape** or close the window to exit.
 
 Use a C23 compiler, CMake with C23 support, and `slangc` on your path.
 The [build](../CMakeLists.txt) also looks for Slang in the Vulkan SDK.
-The [shared shader](../src/graphics/triangle.slang) builds into the desktop
-executable or the web page. Run the commands below from the repository root.
+It embeds the shaders in the desktop executable or web page.
+Run the commands below from the repository root.
 
 ## Build and test on Windows
 
@@ -25,6 +26,8 @@ ctest --test-dir build/release --output-on-failure --no-tests=error
 ```
 
 For a Visual Studio Debug build with MSVC, run these commands in PowerShell.
+Use the Visual Studio generator with MSVC. On the tested Portuguese
+installation, Ninja missed header changes when parsing MSVC output.
 
 ```powershell
 cmake -S . -B build/vs
@@ -73,6 +76,52 @@ Stop the [local server](../tools/serve.mjs) with **Ctrl+C**. To deploy,
 serve only `index.html` and `olivia.wasm` from the same HTTPS directory.
 Set the Wasm response type to `application/wasm`.
 
+## Orbit a Blender mesh
+
+The [viewer](../examples/mesh_viewer/CMakeLists.txt) includes prepared
+geometry. You only need Blender to edit or re-export the model. From
+Developer PowerShell with the Windows tools above, run the following
+commands. Close the game window before launching the editor.
+
+```powershell
+cmake -S examples/mesh_viewer -B build/005/editor -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOLIVIA_BUILD_EDITOR=ON
+cmake --build build/005/editor
+ctest --test-dir build/005/editor --output-on-failure --no-tests=error
+.\build\005\editor\olivia.exe
+.\build\005\editor\olivia_editor.exe build/005/editor
+```
+
+Expect `olivia_game` and `olivia_session` to pass. On Linux, use the same
+CMake options and launch `./build/005/editor/olivia` or
+`./build/005/editor/olivia_editor build/005/editor`.
+
+1. Look for an orange arrow pointing up with a tab on the right. At
+   960 × 540, the blue plaque behind it spans about 234 pixels.
+2. In the editor, press **F5** to enter **Play**. The standalone game
+   and browser start in play. Hold **D** or **Right** for one second
+   to see the space between the solids. Continue another second until
+   the plaque hides the arrow.
+3. Use **A** or **Left** to reverse direction and **W/S** or **Up/Down**
+   to change elevation. Resize the window and check the proportions.
+   In the editor, press **F5** again to return to the initial view.
+
+For the web version, run these commands with Node.js and the Wasm
+tools above. Expect `olivia_wasm` to pass. Open the
+[local viewer](http://127.0.0.1:8153/), repeat the orbit and stop the
+server with **Ctrl+C**.
+
+```powershell
+cmake -S examples/mesh_viewer -B build/005/web -G Ninja --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/005/web
+ctest --test-dir build/005/web --output-on-failure --no-tests=error
+node tools/serve.mjs build/005/web
+```
+
+See the [export guide](../examples/mesh_viewer/README.md) to regenerate
+the asset or check the source with `node examples/mesh_viewer/prepare.mjs --check`.
+See the [measurements](benchmarks/2026-12-28-mesh.md) for preparation,
+rebuild and rendering costs.
+
 ## Open an independent game in the editor
 
 Use a trusted checkout and a separate build directory per project. Run
@@ -104,6 +153,11 @@ the same configuration and native ABI for editor and project.
 4. Press **F5** to restore the edited position. Restore speed 1 for the
    sample tests. Edits to the position last until you close the window.
 
+To try the camera instead, copy `examples/mesh_viewer` to a fresh path
+and follow the same build steps with a new build directory. Skip dragging.
+Changing `speed` to 2 doubles orbit speed and keeps your pose. Rebuild
+and reopen after geometry changes.
+
 For deployment, configure the same project in a new directory without
 `OLIVIA_BUILD_EDITOR`. For WebAssembly use the absolute path to Olivia's
 `cmake/wasm32.cmake` with `--toolchain`. See the [module contract](specification.md#game-projects-and-module-contract)
@@ -118,4 +172,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
 - Use the [C23 task log](tasks/README.md) to find completed work and its
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
-  [Task 004 implementation plan](plans/004.md).
+  implementation plans for [Task 004](plans/004.md) and [Task 005](plans/005.md).
