@@ -24,6 +24,7 @@ at the repository root.
 | Explain behavior | Entry point or named symbol | Callers and examples |
 | Fix a bug | Failing case and the code it exercises | Fixtures, logs, and boundary conditions |
 | Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |
+| Deliver a change to the Olivia C23 project | [Project documentation](docs/README.md) and [documentation index](context/documentation/index.md) | [Task recording guide](context/documentation/project-tasks.md) and [task log](docs/tasks/README.md) |
 | Write, review, or optimize C23 code, headers, or tests | [Coding index](context/coding/index.md) | Module contracts, callers, tests, and build targets |
 | Configure, change, review, or troubleshoot the build | [Build index](context/build/index.md) | CMake files, presets, toolchains, and continuous integration jobs |
 | Review a code, test, or build change | [Review index](context/review/index.md) and the applicable technical guides | User requirements, the patch, and affected callers |
@@ -60,3 +61,13 @@ conditions apply.
 - The change affects shared build rules or how tests are discovered or run.
 
 If you are the reviewer, perform the review yourself.
+
+## Record completed C23 work
+
+Check the [scope rules](context/documentation/project-tasks.md#decide-what-belongs)
+before recording a task. Exclude work outside the C23 project, even when
+it shares a commit with project changes.
+
+If you authored an eligible change, update the [project documentation](docs/README.md).
+After verification and any required review, record the completed outcome
+once in the [task log](docs/tasks/README.md).
