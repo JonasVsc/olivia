@@ -1,14 +1,18 @@
 # Olivia
 
-Olivia targets C23. Start with the [agent guide](AGENTS.md) to find the
-instructions for your task. If you change a C function and update its
-tutorial, follow both the coding and documentation indexes.
+Olivia targets C23 with CMake. You can [build and test the motion example](context/build/cmake.md#build-and-test-the-motion-example)
+in a scratch directory to check your toolchain.
 
 ## Find a guide
 
+Start with the [agent guide](AGENTS.md) to find the instructions for your
+task. If you write a C test and register it with CTest, follow both the
+coding and build indexes.
+
 | Task | Start here | Reference |
 | --- | --- | --- |
-| Write, review, or optimize C code and build rules | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
+| Write, review, or optimize C code and tests | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
+| Configure, change, or troubleshoot the build | [Build index](context/build/index.md) | [CMake guide](context/build/cmake.md) |
 | Write or review documentation and specifications | [Documentation index](context/documentation/index.md) | [Documentation standard](context/documentation/documentation-standard.md) and [normative language](context/documentation/normative-language.md) |
 | Create a commit or review a commit message | [Commit index](context/commits/index.md) | [Conventional Commits](context/commits/conventional-commits.md) |
 

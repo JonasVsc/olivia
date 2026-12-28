@@ -45,13 +45,9 @@ and follow existing module conventions where they differ from these defaults.
 - Define functions and lookup tables in one `.c` file by default. Use
   `static inline` in headers for small operations that benefit callers.
   Avoid including a `.c` file to share a helper.
-- Track header dependencies through the compiler. Regenerate only affected
-  outputs and preserve timestamps for unchanged content. A private edit
-  should rebuild its object and relink the targets that depend on it.
-- Reuse project build settings. For a new GCC or Clang target that supports
-  C23, start with `-std=c23 -Wall -Wextra`. Use `-O0 -g` for iteration and
-  `-O2 -g` for profiling. Evaluate more aggressive optimizations separately
-  and preserve compatibility with the minimum supported processor.
+- Check that a private edit rebuilds only the affected object and its
+  dependent targets. Follow the [CMake guide](../build/cmake.md) when
+  changing build dependencies, compiler options, or generated files.
 
 ## Keep repeated work predictable
 
@@ -142,10 +138,8 @@ indicated. Check the original position array after each call.
 
 ## Verify performance changes
 
-- **Build time.** Compare a clean build, a private implementation edit, and
-  a shared header edit. Keep the toolchain, job count, and cache conditions
-  comparable. Count recompiled files, include link time, and check that a
-  build with no changes skips compilation and linking.
+- **Build time.** Use the [incremental build checks](../build/cmake.md#check-incremental-builds)
+  to measure how a change affects recompilation and linking.
 - **Frame time.** Compare optimized builds on the same hardware with the
   same scene, input, seed, and settings. Warm up, repeat, and report median
   and 99th percentile frame times in milliseconds. Separate processor work,

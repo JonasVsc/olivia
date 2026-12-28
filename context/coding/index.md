@@ -1,7 +1,8 @@
 # Coding guide index
 
 Use this index before you write, review, or optimize C23 source files,
-headers, tests, or build rules in Olivia.
+headers, or tests in Olivia. If you also change how the code builds or
+how CTest runs the tests, follow the [build index](../build/index.md).
 
 ## Load the guides
 
