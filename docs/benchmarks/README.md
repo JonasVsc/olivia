@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Incremental mesh builds and binary loading](2026-12-28-assets.md)
+  measured a 113.65 ms median asset update without relinking the game,
+  down from 253.81 ms with linked geometry.
 - [2026-12-28 — Static mesh and triangle replay](2026-12-28-mesh.md)
   measured a 0.1576 ms median mesh frame interval and a 249.5 ms median
   module rebuild after changing camera speed.

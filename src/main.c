@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef OLIVIA_MESH_FILE
+#include "mesh_file.h"
+#endif
 #ifdef OLIVIA_BENCHMARK
 #include "benchmark.h"
 #endif
@@ -13,7 +16,13 @@ int main(void) {
 #ifdef OLIVIA_BENCHMARK
     const double start_s = platform_time_s();
 #endif
-#ifdef OLIVIA_MESH_GAME
+#ifdef OLIVIA_MESH_FILE
+    mesh_file loaded;
+    if (!mesh_file_load(OLIVIA_MESH_FILE, &loaded)) {
+        return EXIT_FAILURE;
+    }
+    const olivia_mesh *mesh = &loaded.mesh;
+#elif defined(OLIVIA_MESH_GAME)
     const olivia_mesh *mesh = &olivia_geometry;
     if (!graphics_valid_mesh(mesh)) {
         fputs("Invalid mesh data.\n", stderr);
@@ -22,11 +31,16 @@ int main(void) {
 #else
     const olivia_mesh *mesh = NULL;
 #endif
-    if (!platform_init()) {
+    const bool opened = platform_init();
+    const bool ready = opened && graphics_init(mesh);
+#ifdef OLIVIA_MESH_FILE
+    free(loaded.storage);
+#endif
+    if (!opened) {
         fputs("Could not open the Olivia window.\n", stderr);
         return EXIT_FAILURE;
     }
-    if (!graphics_init(mesh)) {
+    if (!ready) {
         platform_shutdown();
         return EXIT_FAILURE;
     }

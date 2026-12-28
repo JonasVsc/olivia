@@ -78,22 +78,25 @@ Set the Wasm response type to `application/wasm`.
 
 ## Orbit a Blender mesh
 
-The [viewer](../examples/mesh_viewer/CMakeLists.txt) includes prepared
-geometry. You only need Blender to edit or re-export the model. From
-Developer PowerShell with the Windows tools above, run the following
-commands. Close the game window before launching the editor.
+The [viewer](../examples/mesh_viewer/CMakeLists.txt) uses Node.js to
+compile the included Blender export. You only need Blender to edit or
+re-export the model. From Developer PowerShell with the Windows tools
+above, build the asset first, then the game and editor. Close the game
+window before launching the editor.
 
 ```powershell
-cmake -S examples/mesh_viewer -B build/005/editor -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOLIVIA_BUILD_EDITOR=ON
-cmake --build build/005/editor
-ctest --test-dir build/005/editor --output-on-failure --no-tests=error
-.\build\005\editor\olivia.exe
-.\build\005\editor\olivia_editor.exe build/005/editor
+cmake -S examples/mesh_viewer -B build/006/editor -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOLIVIA_BUILD_EDITOR=ON
+cmake --build build/006/editor --target olivia_assets
+cmake --build build/006/editor
+ctest --test-dir build/006/editor --output-on-failure --no-tests=error
+.\build\006\editor\olivia.exe
+.\build\006\editor\olivia_editor.exe build/006/editor
 ```
 
-Expect `olivia_game` and `olivia_session` to pass. On Linux, use the same
-CMake options and launch `./build/005/editor/olivia` or
-`./build/005/editor/olivia_editor build/005/editor`.
+Expect `38 vertices, 204 indices` on first preparation and four passing
+tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game` and
+`olivia_session`. On Linux, use the same CMake options and launch
+`./build/006/editor/olivia` or `./build/006/editor/olivia_editor build/006/editor`.
 
 1. Look for an orange arrow pointing up with a tab on the right. At
    960 × 540, the blue plaque behind it spans about 234 pixels.
@@ -106,21 +109,32 @@ CMake options and launch `./build/005/editor/olivia` or
    In the editor, press **F5** again to return to the initial view.
 
 For the web version, run these commands with Node.js and the Wasm
-tools above. Expect `olivia_wasm` to pass. Open the
+tools above. Expect `olivia_mesh_compiler` and `olivia_wasm` to pass. Open the
 [local viewer](http://127.0.0.1:8153/), repeat the orbit and stop the
 server with **Ctrl+C**.
 
 ```powershell
-cmake -S examples/mesh_viewer -B build/005/web -G Ninja --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release
-cmake --build build/005/web
-ctest --test-dir build/005/web --output-on-failure --no-tests=error
-node tools/serve.mjs build/005/web
+cmake -S examples/mesh_viewer -B build/006/web -G Ninja --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/006/web
+ctest --test-dir build/006/web --output-on-failure --no-tests=error
+node tools/serve.mjs build/006/web
 ```
 
-See the [export guide](../examples/mesh_viewer/README.md) to regenerate
-the asset or check the source with `node examples/mesh_viewer/prepare.mjs --check`.
-See the [measurements](benchmarks/2026-12-28-mesh.md) for preparation,
-rebuild and rendering costs.
+## Rebuild one asset
+
+After [exporting the marker](../examples/mesh_viewer/README.md), run
+`cmake --build build/006/editor --target olivia --verbose`. A change
+to just the mesh regenerates `desktop-marker.omesh` without compiling
+or linking the game. For desktop distribution keep that file beside
+`olivia.exe` or `olivia` and restart the game. To update the editor,
+close it, rebuild `olivia_module` and reopen. For the web, rebuild
+`build/006/web` and deploy just `index.html` and `olivia.wasm`.
+
+To see the difference without opening Blender, run the
+[two-asset check](../examples/mesh_viewer/README.md#compare-two-standalone-builds).
+It shortens the arrow's tab in a copy and prints two directories
+containing identical executables and different meshes. See the
+[measurements](benchmarks/2026-12-28-assets.md) for build and rendering costs.
 
 ## Open an independent game in the editor
 
@@ -154,7 +168,8 @@ the same configuration and native ABI for editor and project.
    sample tests. Edits to the position last until you close the window.
 
 To try the camera instead, copy `examples/mesh_viewer` to a fresh path
-and follow the same build steps with a new build directory. Skip dragging.
+and follow the same build steps with a new build directory and Node.js.
+Expect the two additional mesh tests above. Skip dragging.
 Changing `speed` to 2 doubles orbit speed and keeps your pose. Rebuild
 and reopen after geometry changes.
 
@@ -172,4 +187,5 @@ and [measurements](benchmarks/2026-12-28-editor.md).
 - Use the [C23 task log](tasks/README.md) to find completed work and its
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
-  implementation plans for [Task 004](plans/004.md) and [Task 005](plans/005.md).
+  implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md)
+  and [Task 006](plans/006.md).

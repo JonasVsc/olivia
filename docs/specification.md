@@ -46,29 +46,90 @@ orange and the rest blue. Both renderers draw indexed triangles, clear
 depth to 1 each frame, compare with `less` and write passing depths.
 
 The [sample asset](../examples/mesh_viewer/README.md) uses Blender's
-**+Y Up** export and a single indexed primitive. The offline preparer
-validates the embedded binary glTF data before writing C. It performs
+**+Y Up** export and a single indexed primitive. The offline compiler
+validates the embedded binary glTF data before writing a mesh. It performs
 no further axis conversion. At startup the plaque face is 2 m from
 the camera. Its 1 m width projects to 234 ± 2 pixels at 960 × 540.
 An upward arrow with a right tab covers its center. After a half turn
 the plaque covers the arrow, independent of triangle submission order.
+
+## Compiled mesh assets
+
+Register a mesh with `olivia_add_mesh(marker marker.glb)` before calling
+`olivia_add_game` with `MESH_ASSET marker`. Use unique names matching
+`[a-z][a-z0-9_]*`. The name identifies the output even if two paths
+share a basename. The [CMake rules](../cmake/Olivia.cmake) require Node.js
+for this option. The `olivia_assets` target prepares all registered
+meshes without building C or shaders. The game depends only on its selected
+mesh. Outputs are `desktop-<name>.omesh` or `web-<name>.omesh` in the
+build directory, under the configuration for multi-configuration builds.
+To keep the asset and executable together, desktop `MESH_ASSET` builds
+use this location for `olivia` and `test_mesh_file` even when the project
+sets a general or per-configuration runtime output directory.
+
+The [compiler](../tools/mesh.mjs) takes a target (`desktop` or `web`),
+an input GLB path and an output path. Both targets currently use the
+same layout. The [export subset](../examples/mesh_viewer/README.md#export-the-source)
+allows up to 3 MiB, one untransformed mesh node, one indexed triangle
+primitive and two packed buffer views. Position extrema must agree
+with the accessor bounds. The compiler preserves vertex order, triangle
+order and winding. An unsupported layout or invalid input fails the build
+without replacing the previous output. Inputs, compiler and settings
+are timestamp dependencies. Rechecking identical data preserves the
+output timestamp. On generators other than Ninja, a [timestamp check](../cmake/mesh.cmake)
+can still run when an input is newer than an unchanged result. It skips
+Node.js after a successful check until a dependency changes or the output
+goes missing. A changed result replaces the file by renaming a
+completed temporary file in the same directory.
+Keep inputs stable during a build. The compiler rechecks file identity,
+size and modification time before publication and fails if it detects
+a concurrent save. Finish the edit and rerun the build in that case.
+
+All numeric fields use little-endian byte order. The exact file length
+is `20 + 12V + 2I` bytes without padding or trailing data.
+
+| Byte offset | Type | Required value |
+| --- | --- | --- |
+| 0 | Four ASCII bytes | `OMSH` |
+| 4 | uint32 | Version 1 |
+| 8 | uint32 | Layout 1 |
+| 12 | uint32 | Vertex count V, 1 through 65,535 |
+| 16 | uint32 | Index count I, a positive multiple of three up to 1,048,576 |
+| 20 | 3V binary32 values | Finite xyz triples in meters |
+| 20 + 12V | I uint16 values | Zero-based indices below V |
+
+The standalone [reader](../src/mesh_file.c) opens the selected file
+[beside the executable](../src/platform/asset.c) once at startup.
+Linux requires `/proc/self/exe`. Keep the executable and asset paths
+under 4,096 UTF-16 code units on Windows or 4,096 bytes on Linux.
+The reader checks the header, counts and exact length before allocating
+the payload. It decodes and validates the arrays before upload and frees
+them after graphics initialization or on failure. A missing or invalid
+file reports its path and cause on standard error and exits unsuccessfully
+before opening the window. No source files or tools are needed at runtime.
+
+The compiler's `c` target validates a prepared file and emits C in the
+build tree for the development module, native tests and Wasm. These
+consumers link static storage valid until unload or exit. The web
+deployment consists of `index.html` and `olivia.wasm` alone.
 
 ## Game projects and module contract
 
 The [sample project](../examples/minimal_game/CMakeLists.txt) locates
 Olivia through `OLIVIA_ROOT`. Include [Olivia.cmake](../cmake/Olivia.cmake)
 and call `olivia_add_game` once with `SOURCES`, optional watched `HEADERS`,
-an optional `MESH` C file and optional `TEST` (native C) and `WASM_TEST`
-(Node.js) paths. Use absolute
+an optional `MESH` C file or `MESH_ASSET` name and optional `TEST`
+(native C) and `WASM_TEST` (Node.js) paths. Use absolute
 paths or paths relative to the source directory. The game sees only
 [public headers](../include/olivia.h). Desktop and Wasm link the engine
 clock and game objects directly. Implement `olivia_frame` for one instance
 with a stable transform address. The desktop renderer and platform objects
 are shared by the two executables. Only the editor loads native game code.
 
-Without `MESH`, return four floats for the triangle. With `MESH`, return
-the 16-float transform and define `const olivia_mesh olivia_geometry`
-in the separate source. CMake links its object into the game and, when
+Without a mesh, return four floats for the triangle. Both mesh options
+require the 16-float transform. With `MESH`, define
+`const olivia_mesh olivia_geometry` in the separate source.
+CMake links its object into the game and, when
 enabled, the test and development module. The editor executable contains
 no game data. The geometry descriptor borrows two immutable arrays for
 the lifetime of the program or module.
@@ -124,7 +185,8 @@ The mesh viewer ignores picking and shows the initial pose in **Edit**.
 
 The [worker](../src/editor/reload.c) polls modification times roughly
 every 30 ms for up to 256 listed game sources and headers, including
-the prepared mesh source when present. Use paths
+the explicit `MESH` source when present. It excludes GLBs, compiled
+assets and generated C. Rebuild and reopen for geometry changes. Use paths
 under 4096 bytes representable by the host file APIs. Keep CMake and
 the compiler environment available. Give the editor exclusive build
 access. Reconfigure and reopen after changing the file list or engine.
@@ -200,6 +262,7 @@ Wasm linking untouched.
 | --- | --- |
 | Desktop, `BUILD_TESTING=ON` (default) | CTest runs `olivia_game` without a window. The [triangle test](../examples/minimal_game/test_game.c) covers timing, movement, taps and bounds. The [viewer test](../examples/mesh_viewer/test_game.c) covers projection, orbit, elevation stops, taps and resizing. |
 | Web, `BUILD_TESTING=ON` | CTest runs `olivia_wasm` in Node.js for [triangle movement](../examples/minimal_game/wasm.mjs) or [camera and geometry](../examples/mesh_viewer/wasm.mjs), including reuse of Wasm memory. |
+| `MESH_ASSET`, `BUILD_TESTING=ON` | Adds [`olivia_mesh_compiler`](../tests/mesh.mjs) for conversion, malformed input and publication. Desktop also runs [`olivia_mesh_file`](../tests/mesh_file.c) for validation and comparison with embedded arrays. Web tests receive the binary path after the Wasm path for the same comparison. |
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, transitions and module validation. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |

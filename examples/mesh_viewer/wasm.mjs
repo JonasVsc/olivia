@@ -13,6 +13,11 @@ assert.equal(vertex_count(), 38);
 assert.equal(index_count(), 204);
 assert.ok(xyz.every(Number.isFinite));
 assert.ok(triangles.every(i => i < vertex_count()));
+const prepared = await readFile(process.argv[3]);
+assert.deepEqual(Buffer.from(memory.buffer, xyz.byteOffset, xyz.byteLength),
+                 prepared.subarray(20, 20 + xyz.byteLength));
+assert.deepEqual(Buffer.from(memory.buffer, triangles.byteOffset, triangles.byteLength),
+                 prepared.subarray(20 + xyz.byteLength));
 
 function close(actual, expected, name) {
     assert.ok(Math.abs(actual - expected) <= 1e-5, `${name}: expected ${expected}, got ${actual}`);

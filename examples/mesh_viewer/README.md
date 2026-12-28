@@ -1,16 +1,29 @@
 # Prepare the mesh viewer marker
 
-Use [marker.blend](marker.blend) as the source. Builds reuse [mesh.c](mesh.c)
-without running Blender or Node.js. To verify the checked-in data, run
-this command from the game directory with Node.js.
+Use [marker.blend](marker.blend) as the art source. The
+[viewer build](../../docs/README.md#orbit-a-blender-mesh) runs Node.js
+on [marker.glb](marker.glb) and places `desktop-marker.omesh` beside
+the game. You can distribute just these two files on a machine with
+the required Vulkan driver.
+
+## Compare two standalone builds
+
+From the Olivia repository root, with the desktop build tools, Clang,
+Ninja and Node.js on your path, run the [incremental check](../../tests/assets.mjs).
+It works in a fresh directory under `build/` and leaves the example untouched.
 
 ```sh
-node prepare.mjs --check
+node tests/assets.mjs
 ```
 
-Expect `38 vertices, 204 indices`. The check compares the generated C
-with the file on disk and exercises malformed inputs in memory. It
-writes nothing.
+The test registers two copies of `marker.glb` under different names.
+It checks the commands, file hashes and timestamps after shortening
+one tab, removing an output, changing the tool and repairing a truncated
+input. The truncation deliberately triggers one failed build. Expect a
+zero exit and two final lines with `original` and `short` paths and hashes.
+Launch `olivia.exe` (Linux `olivia`) in each directory. The shorter tab
+ends 0.10 m to the right of center, down from 0.18 m. At 960 × 540,
+pixel (518, 325) changes from orange to blue. The plaque keeps its width.
 
 ## Export the source
 
@@ -24,20 +37,23 @@ writes nothing.
    bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//marker.glb"), export_format="GLB", export_yup=True, export_materials="NONE", export_normals=False, export_texcoords=False, export_tangents=False, export_animations=False, export_skins=False, export_morph=False, export_draco_mesh_compression_enable=False, export_meshopt_compression_enable=False)
    ```
 
-3. Run the following commands in the game directory. Rebuild and reopen
-   the viewer after a geometry change.
+3. From the Olivia repository root, reuse the configured desktop tree
+   from the viewer build. Run the first command to prepare assets alone.
+   The second also builds the game if needed. Restart to see the change.
 
    ```sh
-   node prepare.mjs
-   node prepare.mjs --check
+   cmake --build build/006/editor --target olivia_assets --verbose
+   cmake --build build/006/editor --target olivia --verbose
    ```
 
-[prepare.mjs](prepare.mjs) accepts this export layout only. Use one
+The [compiler](../../tools/mesh.mjs) accepts this export layout only. Use one
 scene, one node without transform fields and one indexed triangle
 primitive. The embedded buffer contains packed float32 positions followed
 by uint16 indices, each with a separate view and no stride or accessor
 offset. Limits are 3 MiB per GLB, 65,535 vertices and 1,048,576 indices.
-Validation errors leave the existing C file intact.
+Validation errors leave the existing binary intact. After copying in
+an older export, update its modification time so the build detects it.
+See the [binary format and target rules](../../docs/specification.md#compiled-mesh-assets).
 
 ## Check scale and orientation
 

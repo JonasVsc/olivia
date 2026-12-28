@@ -18,7 +18,8 @@ typedef struct olivia_mesh {
     uint32_t index_count;
 } olivia_mesh;
 
-// Only games with a MESH source define this symbol.
+// Defined by a MESH source or generated for embedded MESH_ASSET data
+// (modules, tests and Wasm). Standalone desktop assets load at startup.
 extern const olivia_mesh olivia_geometry;
 
 // Distribution entry point. Keep the address stable. Return four floats
