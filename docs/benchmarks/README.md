@@ -6,6 +6,8 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Independent game and editor](2026-12-28-editor.md)
+  measured a median 304.019 ms from saving C23 to presenting the replacement.
 - [2026-12-27 — Minimal game on Windows](2026-12-27-minimal-game.md)
   recorded median times of 649.4 ms for a clean Debug build, 245.3 ms
   after touching `main.c` and 157.534 ms to first present in RelWithDebInfo.

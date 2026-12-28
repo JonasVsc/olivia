@@ -48,7 +48,7 @@ ctest --test-dir build/vs -C Debug -R '^olivia_game$' --output-on-failure --no-t
 ```
 
 Check that CTest reports one passing test named `olivia_game`. The
-[simulation test](../../tests/game.c) checks timing, movement and bounds.
+[simulation test](../../examples/minimal_game/test_game.c) checks timing, movement and bounds.
 To verify graphics and keyboard input, run the game separately and move
 the triangle with the arrow keys.
 

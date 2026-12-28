@@ -1,4 +1,4 @@
-#include "game.h"
+#include "olivia.h"
 #include "graphics/graphics.h"
 #include "platform/platform.h"
 
@@ -22,7 +22,6 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    game state = {0};
 #ifdef OLIVIA_BENCHMARK
     int result = EXIT_FAILURE;
 #else
@@ -39,7 +38,7 @@ int main(void) {
         const input_sample input = platform_input();
         previous_s = now_s;
 #endif
-        const float *transform = game_frame(&state, elapsed_s, input, platform_width(), platform_height());
+        const float *transform = olivia_frame(elapsed_s, input, platform_width(), platform_height());
         if (!graphics_draw(transform)) {
             result = EXIT_FAILURE;
             break;

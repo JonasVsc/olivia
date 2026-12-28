@@ -1,9 +1,10 @@
 #include "game.h"
 
-#include "engine.h"
+#include "olivia.h"
 
 static int move(int position, int delta) {
-    position += delta;
+    const int speed = 1;
+    position += delta * speed;
     if (position < -ENGINE_TICK_HZ) {
         return -ENGINE_TICK_HZ;
     }
@@ -43,3 +44,32 @@ const float *game_frame(game *state, double elapsed_s, input_sample input,
     state->transform[3] = sy;
     return state->transform;
 }
+
+#ifndef OLIVIA_MODULE
+const float *olivia_frame(double elapsed_s, input_sample input, uint32_t width, uint32_t height) {
+    static game state;
+    return game_frame(&state, elapsed_s, input, width, height);
+}
+#else
+static int coordinate(float value) {
+    return (int)(value * ENGINE_TICK_HZ + (value < 0 ? -0.5f : 0.5f));
+}
+
+static void start(void *storage, float x, float y) {
+    game *state = storage;
+    *state = (game){.x = coordinate(x), .y = coordinate(y)};
+}
+
+static const float *simulate(void *storage, double elapsed_s, input_sample input,
+                             uint32_t width, uint32_t height) {
+    return game_frame(storage, elapsed_s, input, width, height);
+}
+
+const olivia_api *olivia_query(uint32_t abi) {
+    static const olivia_api api = {
+        .abi = OLIVIA_ABI, .layout = 1, .size = sizeof(game), .alignment = _Alignof(game),
+        .start = start, .frame = simulate,
+    };
+    return abi == OLIVIA_ABI ? &api : NULL;
+}
+#endif

@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.21)
+project(minimal_game LANGUAGES C)
+include(CTest)
+set(OLIVIA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Olivia source checkout")
+include(game.cmake)

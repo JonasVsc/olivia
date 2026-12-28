@@ -14,6 +14,19 @@ static uint32_t width, height;
 static bool keys[256];
 static unsigned pressed;
 static bool closing;
+static viewport_input pointer;
+
+viewport_input platform_viewport(void) {
+    const viewport_input sample = pointer;
+    pointer.pressed = false;
+    pointer.released = false;
+    pointer.toggle = false;
+    return sample;
+}
+
+void platform_title(const char *title) {
+    SetWindowTextA(window, title);
+}
 
 static unsigned held_input(void);
 
@@ -27,7 +40,31 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
         width = wparam == SIZE_MINIMIZED ? 0 : LOWORD(lparam);
         height = wparam == SIZE_MINIMIZED ? 0 : HIWORD(lparam);
         return 0;
+    case WM_LBUTTONDOWN:
+        SetCapture(hwnd);
+        pointer.pressed = pointer.held = true;
+        pointer.press_x = pointer.x = (short)LOWORD(lparam);
+        pointer.press_y = pointer.y = (short)HIWORD(lparam);
+        return 0;
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONUP:
+        viewport_motion(&pointer, (short)LOWORD(lparam), (short)HIWORD(lparam));
+        if (message == WM_LBUTTONUP) {
+            pointer.released = true;
+            pointer.held = false;
+            ReleaseCapture();
+        }
+        return 0;
+    case WM_CAPTURECHANGED:
+        if (pointer.held) {
+            pointer = (viewport_input){0};
+        }
+        return 0;
     case WM_KILLFOCUS:
+        pointer = (viewport_input){0};
+        if (GetCapture() == hwnd) {
+            ReleaseCapture();
+        }
         memset(keys, 0, sizeof keys);
         pressed = 0;
         return 0;
@@ -40,6 +77,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
         if (wparam < 256) {
             if (message == WM_KEYDOWN) {
                 const unsigned before = held_input();
+                if (wparam == VK_F5 && !keys[wparam] && !(lparam & (1L << 30))) {
+                    pointer.toggle = true;
+                }
                 keys[wparam] = true;
                 pressed |= held_input() & ~before;
             } else {

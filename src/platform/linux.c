@@ -15,10 +15,23 @@ static Display *display;
 static Window window;
 static Atom protocols[2];
 static uint32_t width, height;
-static bool mapped;
+static bool mapped, detectable_repeat;
 static bool keys[256];
 static unsigned pressed;
-static KeyCode left, right, up, down, a, d, w, s, escape;
+static KeyCode left, right, up, down, a, d, w, s, escape, f5;
+static viewport_input pointer;
+
+viewport_input platform_viewport(void) {
+    const viewport_input sample = pointer;
+    pointer.pressed = false;
+    pointer.released = false;
+    pointer.toggle = false;
+    return sample;
+}
+
+void platform_title(const char *title) {
+    XStoreName(display, window, title);
+}
 
 static unsigned held_input(void);
 
@@ -33,6 +46,7 @@ static void map_keys(void) {
     d = XKeysymToKeycode(display, XK_d);
     w = XKeysymToKeycode(display, XK_w);
     s = XKeysymToKeycode(display, XK_s);
+    f5 = XKeysymToKeycode(display, XK_F5);
     escape = XKeysymToKeycode(display, XK_Escape);
 }
 
@@ -61,9 +75,11 @@ bool platform_init(void) {
     }
     XStoreName(display, window, "Olivia");
     XSelectInput(display, window,
-        KeyPressMask | KeyReleaseMask | FocusChangeMask | StructureNotifyMask);
+        KeyPressMask | KeyReleaseMask | FocusChangeMask | StructureNotifyMask |
+        ButtonPressMask | ButtonReleaseMask | Button1MotionMask);
     // Prevent auto-repeat from synthesizing releases between input polls.
-    XkbSetDetectableAutoRepeat(display, True, nullptr);
+    Bool supported = False;
+    detectable_repeat = XkbSetDetectableAutoRepeat(display, True, &supported) && supported;
     map_keys();
     XMapWindow(display, window);
     XFlush(display);
@@ -88,6 +104,7 @@ bool platform_poll(void) {
             mapped = false;
             memset(keys, 0, sizeof keys);
             pressed = 0;
+            pointer = (viewport_input){0};
             break;
         case ConfigureNotify:
             width = (uint32_t)event.xconfigure.width;
@@ -96,19 +113,48 @@ bool platform_poll(void) {
         case FocusOut:
             memset(keys, 0, sizeof keys);
             pressed = 0;
+            pointer = (viewport_input){0};
             break;
         case MappingNotify:
             XRefreshKeyboardMapping(&event.xmapping);
             map_keys();
             break;
+        case ButtonPress:
+        case ButtonRelease:
+            if (event.xbutton.button == Button1) {
+                pointer.x = event.xbutton.x;
+                pointer.y = event.xbutton.y;
+                pointer.held = event.type == ButtonPress;
+                pointer.released = !pointer.held;
+                if (pointer.held) {
+                    pointer.pressed = true;
+                    pointer.press_x = pointer.x;
+                    pointer.press_y = pointer.y;
+                }
+            }
+            break;
+        case MotionNotify:
+            viewport_motion(&pointer, event.xmotion.x, event.xmotion.y);
+            break;
         case KeyPress:
         case KeyRelease:
+            if (!detectable_repeat && event.type == KeyRelease && XPending(display)) {
+                XEvent next;
+                XPeekEvent(display, &next);
+                if (next.type == KeyPress && next.xkey.keycode == event.xkey.keycode &&
+                    next.xkey.time == event.xkey.time) {
+                    break;
+                }
+            }
             if (event.type == KeyPress && event.xkey.keycode == escape) {
                 return false;
             }
             if (event.xkey.keycode < 256) {
                 if (event.type == KeyPress) {
                     const unsigned before = held_input();
+                    if (event.xkey.keycode == f5 && !keys[f5]) {
+                        pointer.toggle = true;
+                    }
                     keys[event.xkey.keycode] = true;
                     pressed |= held_input() & ~before;
                 } else {
