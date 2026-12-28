@@ -13,6 +13,23 @@ bool graphics_same_pbr(const olivia_pbr *a, const olivia_pbr *b);
 // or pass null for the triangle. For PBR pass &surface->mesh and surface.
 // Shut down once on success, before the window.
 bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface);
+
+enum {
+    GRAPHICS_PREVIEW_WIDTH = 960,
+    GRAPHICS_PREVIEW_HEIGHT = 540,
+    GRAPHICS_PREVIEW_BYTES = GRAPHICS_PREVIEW_WIDTH * GRAPHICS_PREVIEW_HEIGHT * 4,
+};
+
+// With graphics shut down, borrow a validated mesh and its matching frame
+// as for graphics_init and graphics_draw. Supply three disjoint outputs.
+// On success write GRAPHICS_PREVIEW_BYTES of top-down display RGBA8 and
+// elapsed seconds for draw and readback (record through fence, plus the
+// CPU copy for readback). On failure leave outputs untouched. This call
+// owns and releases the offscreen renderer in either case.
+[[nodiscard]] bool graphics_preview(const olivia_mesh *mesh, const olivia_pbr *surface,
+                                    const float *transform, uint8_t *rgba,
+                                    double *render_s, double *readback_s);
+
 // Between draws, borrow a validated replacement with the same layout as
 // the initial mesh. On failure keep the old asset. As for any device loss,
 // an unrecoverable synchronization error also fails the next draw.

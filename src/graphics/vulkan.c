@@ -78,6 +78,8 @@ static struct renderer {
     uint32_t image_count;
     VkImage *images;
     target *targets;
+    image preview;
+    buffer readback;
     bool presented;
 } gpu;
 
@@ -101,7 +103,7 @@ static bool success(VkResult result, const char *operation) {
     }                                                                     \
 } while (0)
 
-static bool create_instance(void) {
+static bool create_instance(bool windowed) {
     const VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Olivia",
@@ -111,10 +113,13 @@ static bool create_instance(void) {
     const VkInstanceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pApplicationInfo = &app,
-        .enabledExtensionCount = 2,
-        .ppEnabledExtensionNames = extensions,
+        .enabledExtensionCount = windowed ? 2 : 0,
+        .ppEnabledExtensionNames = windowed ? extensions : NULL,
     };
     CREATE(gpu.instance, vkCreateInstance, &info);
+    if (!windowed) {
+        return true;
+    }
     VkSurfaceKHR surface;
     if (!success(platform_create_surface(gpu.instance, &surface), "create surface")) {
         return false;
@@ -134,9 +139,12 @@ static bool find_queue(VkPhysicalDevice device, uint32_t *family) {
     uint32_t index = 0;
     for (; index < count; ++index) {
         VkBool32 present;
-        if ((queues[index].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, index, gpu.surface, &present) == VK_SUCCESS &&
-            present) {
+        if (!(queues[index].queueFlags & VK_QUEUE_GRAPHICS_BIT)) {
+            continue;
+        }
+        if (!gpu.surface ||
+            (vkGetPhysicalDeviceSurfaceSupportKHR(device, index, gpu.surface, &present) == VK_SUCCESS &&
+             present)) {
             break;
         }
     }
@@ -146,6 +154,14 @@ static bool find_queue(VkPhysicalDevice device, uint32_t *family) {
 }
 
 static bool choose_format(VkPhysicalDevice device) {
+    if (!gpu.surface) {
+        gpu.format = VK_FORMAT_R8G8B8A8_UNORM;
+        VkFormatProperties properties;
+        vkGetPhysicalDeviceFormatProperties(device, gpu.format, &properties);
+        const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                                              VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        return (properties.optimalTilingFeatures & required) == required;
+    }
     uint32_t count;
     if (vkGetPhysicalDeviceSurfaceFormatsKHR(device, gpu.surface, &count, NULL) != VK_SUCCESS) {
         return false;
@@ -196,7 +212,7 @@ static bool open_device(VkPhysicalDevice physical, uint32_t *family) {
         .pQueuePriorities = &priority,
     };
     // Both features are required by Vulkan 1.3. vkCreateDevice verifies them
-    // along with swapchain support before accepting this adapter.
+    // along with swapchain support for windowed rendering.
     const VkPhysicalDeviceVulkan13Features features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .dynamicRendering = VK_TRUE,
@@ -208,8 +224,8 @@ static bool open_device(VkPhysicalDevice physical, uint32_t *family) {
         .pNext = &features,
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &queue,
-        .enabledExtensionCount = 1,
-        .ppEnabledExtensionNames = &extension,
+        .enabledExtensionCount = gpu.surface ? 1 : 0,
+        .ppEnabledExtensionNames = gpu.surface ? &extension : NULL,
     };
     VkDevice device;
     if (!success(vkCreateDevice(physical, &info, NULL, &device), "vkCreateDevice")) {
@@ -219,6 +235,9 @@ static bool open_device(VkPhysicalDevice physical, uint32_t *family) {
     gpu.physical = physical;
     gpu.device = device;
     vkGetDeviceQueue(device, *family, 0, &gpu.queue);
+    if (!gpu.surface) {
+        fprintf(stderr, "Vulkan preview adapter: %s\n", properties.deviceName);
+    }
     return true;
 }
 
@@ -240,8 +259,11 @@ static bool select_device(uint32_t *family) {
     }
     free(devices);
     if (!gpu.device) {
-        fputs("Olivia needs Vulkan 1.3 with dynamic rendering, a graphics/present queue "
-              "and an RGBA8 or BGRA8 UNORM swapchain.\n", stderr);
+        fputs(gpu.surface ?
+              "Olivia needs Vulkan 1.3 with dynamic rendering, a graphics/present queue "
+              "and an RGBA8 or BGRA8 UNORM swapchain.\n" :
+              "Olivia preview needs Vulkan 1.3 with dynamic rendering, a graphics queue "
+              "and an RGBA8 UNORM color attachment with transfer support.\n", stderr);
         return false;
     }
     return true;
@@ -260,7 +282,7 @@ static bool create_frames(uint32_t family) {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = gpu.pool,
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = FRAME_COUNT,
+        .commandBufferCount = gpu.surface ? FRAME_COUNT : 1,
     };
     VkCommandBuffer buffers[FRAME_COUNT];
     if (!success(vkAllocateCommandBuffers(gpu.device, &allocate, buffers), "allocate commands")) {
@@ -270,32 +292,45 @@ static bool create_frames(uint32_t family) {
         .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
         .flags = VK_FENCE_CREATE_SIGNALED_BIT,
     };
-    for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
+    for (uint32_t i = 0; i < allocate.commandBufferCount; ++i) {
         gpu.frames[i].commands = buffers[i];
         CREATE(gpu.frames[i].done, vkCreateFence, gpu.device, &fence);
-        CREATE(gpu.frames[i].acquired, vkCreateSemaphore, gpu.device, &semaphore_info);
+        if (gpu.surface) {
+            CREATE(gpu.frames[i].acquired, vkCreateSemaphore, gpu.device, &semaphore_info);
+        }
     }
     return true;
 }
 
 static bool allocate_memory(VkMemoryRequirements requirements, VkMemoryPropertyFlags flags,
-                            VkDeviceMemory *memory) {
+                            bool prefer_cached, VkDeviceMemory *memory) {
     VkPhysicalDeviceMemoryProperties properties;
     vkGetPhysicalDeviceMemoryProperties(gpu.physical, &properties);
+    uint32_t index = UINT32_MAX;
     for (uint32_t i = 0; i < properties.memoryTypeCount; ++i) {
-        if ((requirements.memoryTypeBits & (1u << i)) &&
-            (properties.memoryTypes[i].propertyFlags & flags) == flags) {
-            const VkMemoryAllocateInfo info = {
-                .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-                .allocationSize = requirements.size,
-                .memoryTypeIndex = i,
-            };
-            CREATE(*memory, vkAllocateMemory, gpu.device, &info);
-            return true;
+        const VkMemoryPropertyFlags available = properties.memoryTypes[i].propertyFlags;
+        if (!(requirements.memoryTypeBits & (1u << i)) || (available & flags) != flags) {
+            continue;
+        }
+        if (index == UINT32_MAX) {
+            index = i;
+        }
+        if (!prefer_cached || (available & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
+            index = i;
+            break;
         }
     }
-    fputs("Vulkan: no compatible memory type.\n", stderr);
-    return false;
+    if (index == UINT32_MAX) {
+        fputs("Vulkan: no compatible memory type.\n", stderr);
+        return false;
+    }
+    const VkMemoryAllocateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size,
+        .memoryTypeIndex = index,
+    };
+    CREATE(*memory, vkAllocateMemory, gpu.device, &info);
+    return true;
 }
 
 static void destroy_buffer(buffer *b) {
@@ -315,7 +350,9 @@ static bool map_buffer(buffer *b, VkDeviceSize bytes, VkBufferUsageFlags usage, 
     vkGetBufferMemoryRequirements(gpu.device, b->handle, &requirements);
     const VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    return allocate_memory(requirements, flags, &b->memory) &&
+    // Write-combined upload memory can make a CPU readback very slow.
+    const bool readback = usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    return allocate_memory(requirements, flags, readback, &b->memory) &&
            success(vkBindBufferMemory(gpu.device, b->handle, b->memory, 0), "bind buffer") &&
            success(vkMapMemory(gpu.device, b->memory, 0, bytes, 0, data), "map buffer");
 }
@@ -491,7 +528,7 @@ static bool create_image(image *img, VkFormat format, VkExtent2D extent, uint32_
     CREATE(img->handle, vkCreateImage, gpu.device, &info);
     VkMemoryRequirements requirements;
     vkGetImageMemoryRequirements(gpu.device, img->handle, &requirements);
-    if (!allocate_memory(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &img->memory) ||
+    if (!allocate_memory(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, false, &img->memory) ||
         !success(vkBindImageMemory(gpu.device, img->handle, img->memory, 0), "bind image")) {
         return false;
     }
@@ -719,6 +756,11 @@ static void destroy_asset(mesh_resources *asset) {
     free(asset->draws);
 }
 
+static bool create_depth(frame *slot) {
+    return create_image(&slot->depth, gpu.depth_format, gpu.extent, 1,
+                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+}
+
 static bool create_swapchain(void) {
     VkSurfaceCapabilitiesKHR caps;
     if (!success(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu.physical, gpu.surface, &caps),
@@ -783,8 +825,7 @@ static bool create_swapchain(void) {
     }
     if (gpu.asset.index_count) {
         for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
-            if (!create_image(&gpu.frames[i].depth, gpu.depth_format, gpu.extent, 1,
-                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) {
+            if (!create_depth(&gpu.frames[i])) {
                 return false;
             }
         }
@@ -792,15 +833,18 @@ static bool create_swapchain(void) {
     return true;
 }
 
-bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface) {
+static bool init_renderer(const olivia_mesh *mesh, const olivia_pbr *surface, bool windowed) {
     uint32_t family;
     gpu.asset.index_count = mesh ? mesh->index_count : 0;
     gpu.stages = VK_SHADER_STAGE_VERTEX_BIT | (surface ? VK_SHADER_STAGE_FRAGMENT_BIT : 0);
     gpu.transform_bytes = (surface ? 20 : mesh ? 16 : 4) * sizeof(float);
-    if (!create_instance() || !select_device(&family) || !create_frames(family) ||
-        (surface && !create_texture_layout()) ||
-        (mesh && !upload_asset(&gpu.asset, mesh, surface)) ||
-        !create_pipeline() || !create_swapchain()) {
+    return create_instance(windowed) && select_device(&family) && create_frames(family) &&
+           (!surface || create_texture_layout()) &&
+           (!mesh || upload_asset(&gpu.asset, mesh, surface)) && create_pipeline();
+}
+
+bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface) {
+    if (!init_renderer(mesh, surface, true) || !create_swapchain()) {
         graphics_shutdown();
         return false;
     }
@@ -835,7 +879,13 @@ bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface) {
 void graphics_shutdown(void) {
     if (gpu.device) {
         vkDeviceWaitIdle(gpu.device);
-        destroy_swapchain();
+        if (gpu.surface) {
+            destroy_swapchain();
+        } else {
+            destroy_image(&gpu.frames[0].depth);
+            destroy_image(&gpu.preview);
+            destroy_buffer(&gpu.readback);
+        }
         destroy_asset(&gpu.asset);
         destroy_asset(&gpu.unfinished);
         vkDestroyPipeline(gpu.device, gpu.pipeline, NULL);
@@ -849,8 +899,10 @@ void graphics_shutdown(void) {
         vkDestroyCommandPool(gpu.device, gpu.pool, NULL);
         vkDestroyDevice(gpu.device, NULL);
     }
-    if (gpu.instance) {
+    if (gpu.surface) {
         vkDestroySurfaceKHR(gpu.instance, gpu.surface, NULL);
+    }
+    if (gpu.instance) {
         vkDestroyInstance(gpu.instance, NULL);
     }
     gpu = (struct renderer){0};
@@ -894,8 +946,8 @@ static void record_overlay(VkCommandBuffer cmd, const graphics_overlay *overlay)
     }
 }
 
-static bool record_draw(const frame *slot, uint32_t index, const float *transform,
-                        const graphics_overlay *overlay) {
+static bool record_draw(const frame *slot, VkImage output, VkImageView view,
+                        const float *transform, const graphics_overlay *overlay) {
     const mesh_resources *asset = &gpu.asset;
     const VkCommandBuffer cmd = slot->commands;
     const VkCommandBufferBeginInfo begin = {
@@ -916,7 +968,7 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
         .newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .image = gpu.images[index],
+        .image = output,
         .subresourceRange = color,
     };
     VkDependencyInfo dependency = {
@@ -947,7 +999,7 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
     vkCmdPipelineBarrier2(cmd, &dependency);
     const VkRenderingAttachmentInfo attachment = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = gpu.targets[index].view,
+        .imageView = view,
         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
@@ -1005,12 +1057,88 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
     vkCmdEndRendering(cmd);
     dependency.imageMemoryBarrierCount = 1;
     barriers[0].srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    barriers[0].dstStageMask = VK_PIPELINE_STAGE_2_NONE;
-    barriers[0].dstAccessMask = VK_ACCESS_2_NONE;
+    barriers[0].dstStageMask = gpu.surface ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_COPY_BIT;
+    barriers[0].dstAccessMask = gpu.surface ? VK_ACCESS_2_NONE : VK_ACCESS_2_TRANSFER_READ_BIT;
     barriers[0].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    barriers[0].newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    barriers[0].newLayout = gpu.surface ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR :
+                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     vkCmdPipelineBarrier2(cmd, &dependency);
     return success(vkEndCommandBuffer(cmd), "end commands");
+}
+
+static bool record_readback(VkCommandBuffer cmd) {
+    const VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    if (!success(vkBeginCommandBuffer(cmd, &begin), "begin readback")) {
+        return false;
+    }
+    const VkBufferImageCopy copy = {
+        .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+        .imageExtent = {gpu.extent.width, gpu.extent.height, 1},
+    };
+    vkCmdCopyImageToBuffer(cmd, gpu.preview.handle, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           gpu.readback.handle, 1, &copy);
+    const VkMemoryBarrier2 host = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+        .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
+    };
+    const VkDependencyInfo dependency = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .memoryBarrierCount = 1,
+        .pMemoryBarriers = &host,
+    };
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    return success(vkEndCommandBuffer(cmd), "end readback");
+}
+
+static bool submit_preview(const frame *slot) {
+    const VkSubmitInfo submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &slot->commands,
+    };
+    return success(vkResetFences(gpu.device, 1, &slot->done), "reset preview fence") &&
+           success(vkQueueSubmit(gpu.queue, 1, &submit, slot->done), "submit preview") &&
+           success(vkWaitForFences(gpu.device, 1, &slot->done, VK_TRUE, UINT64_MAX), "wait for preview");
+}
+
+bool graphics_preview(const olivia_mesh *mesh, const olivia_pbr *surface,
+                      const float *transform, uint8_t *rgba, double *render_s, double *readback_s) {
+    if (gpu.instance || !mesh || (surface && mesh != &surface->mesh) || !transform ||
+        !rgba || !render_s || !readback_s) {
+        return false;
+    }
+    gpu.extent = (VkExtent2D){GRAPHICS_PREVIEW_WIDTH, GRAPHICS_PREVIEW_HEIGHT};
+    frame *slot = &gpu.frames[0];
+    void *pixels;
+    if (!init_renderer(mesh, surface, false) || !create_depth(slot) ||
+        !create_image(&gpu.preview, gpu.format, gpu.extent, 1,
+                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                      VK_IMAGE_ASPECT_COLOR_BIT) ||
+        !map_buffer(&gpu.readback, GRAPHICS_PREVIEW_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &pixels)) {
+        graphics_shutdown();
+        return false;
+    }
+    // A fence between submissions lets us measure each phase independently
+    // and reuse the sole command buffer. Only read the coherent map after
+    // the second fence signals. Shutdown frees the map with its allocation.
+    const double start = platform_time_s();
+    const bool drawn = record_draw(slot, gpu.preview.handle, gpu.preview.view, transform, NULL) &&
+                       submit_preview(slot);
+    const double copy = platform_time_s();
+    const bool ready = drawn && record_readback(slot->commands) && submit_preview(slot);
+    if (ready) {
+        memcpy(rgba, pixels, GRAPHICS_PREVIEW_BYTES);
+        *render_s = copy - start;
+        *readback_s = platform_time_s() - copy;
+    }
+    graphics_shutdown();
+    return ready;
 }
 
 bool graphics_presented(void) {
@@ -1055,7 +1183,7 @@ bool graphics_draw(const float *transform, const graphics_overlay *overlay) {
     if (result != VK_SUBOPTIMAL_KHR && !success(result, "acquire image")) {
         return false;
     }
-    if (!record_draw(current, index, transform, overlay) ||
+    if (!record_draw(current, gpu.images[index], gpu.targets[index].view, transform, overlay) ||
         !success(vkResetFences(gpu.device, 1, &current->done), "reset frame fence")) {
         return false;
     }

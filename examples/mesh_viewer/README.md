@@ -7,6 +7,8 @@ the game. With the default settings, distribute these two files on a machine wit
 the required Vulkan driver. To inspect materials, use the
 [PBR build](../../docs/README.md#compare-pbr-in-the-game-editor-and-browser)
 and [reference source](reference.blend) instead.
+To see either saved scene in Blender, follow the
+[viewport walkthrough](../../docs/README.md#preview-olivia-in-blender).
 
 ## Package an edited scene
 
@@ -176,6 +178,60 @@ known texels, camera rays and light. Expect `chartMax` at most 3 per
 8-bit channel. Against the game, at least 99% of the union of non-background
 pixels must agree within 3 in every RGB channel.
 The [reference image](../../docs/reference.png) shows the tested framing.
+
+## Check the Blender viewport
+
+Use a fresh copy from the [preview walkthrough](../../docs/README.md#preview-olivia-in-blender)
+with the original placement and GLB. Close the game and editor.
+The following test changes the copied copper material export and
+temporarily damages and repairs a compiled mesh. Keep other builds
+and the editor out of this directory until it finishes.
+
+1. Save the initial `game.ppm` and `editor.ppm` as in
+   [Compare reference images](#compare-reference-images), substituting
+   `build/010/editor` for `build/007/editor`. Skip the browser commands.
+   Close that shell so Blender does not inherit the screenshot layer.
+2. Run these commands from the Olivia root in Developer PowerShell 7.
+   The [launcher](../../tests/preview.ps1) uses a fresh Blender profile
+   and temporary directory. Leave the window unobstructed. The
+   [test](../../tests/preview.py) needs a 3D Viewport at least 960 × 540
+   physical pixels across. Pass `-Blender` with the full executable
+   path if Blender 5.3.1 is installed elsewhere.
+
+   ```powershell
+   ./tests/preview.ps1 -Build build/010/editor -Output build/010/view -Checks -Copper
+   node tests/reference.mjs build/010/editor/game.ppm build/010/editor/editor.ppm build/010/view.ppm
+   ```
+
+3. Check for `OLIVIA_RESIZE passed`, `OLIVIA_RETRY passed` and
+   `OLIVIA_CAPTURE passed`. The rejected node, project, mesh and
+   short frame are intentional. The test saves the full window to
+   `view.png` and its native-size crop to `view.ppm`. Look for clear
+   RGB (5, 7, 14), a red tile above the gray row and the same probe
+   and foreground tolerances as the browser. The second capture,
+   `view-copper.png`, shows the broader reflection.
+4. Reopen and recapture the game and editor with the updated mesh.
+   Use `copper-game.ppm` and `copper-editor.ppm` for the new names.
+   From the root, run the following comparison. Expect two broad
+   reflections, with the center span near 95 pixels instead of 48.
+
+   ```powershell
+   node tests/reference.mjs --copper build/010/editor/copper-game.ppm build/010/editor/copper-editor.ppm build/010/view-copper.ppm
+   ```
+
+For the marker, use another copy without `-DVIEWER_PBR=ON`. Select
+`marker.blend` for manual preview. Omit `-Copper` in the test command
+and pass `--marker` before the three paths in the comparison. After
+[saving the placement](../../docs/README.md#edit-and-save-a-scene),
+recapture all three images and use `--placed`. Check the upright arrow,
+right tab and the change from 234 to 125 pixels in plaque width.
+
+If **Olivia Preview** marks a frame stale, check the system console
+for the file and cause. Verify the project, configuration and compiler
+environment. Correct the source, export again if needed and click
+**Refresh**. If only the prepared mesh is damaged, rebuild it from
+the GLB with a fresh export. Nothing in this procedure requires changing
+your Blender preferences.
 
 ## Export the PBR scene
 

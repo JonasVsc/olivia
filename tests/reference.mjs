@@ -1,9 +1,11 @@
-// Run on raw Vulkan UNORM captures and the WebGPU canvas from capture.mjs.
+// Compare raw Vulkan UNORM captures with a web canvas or Blender viewport.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const paths = process.argv.slice(2);
-assert.equal(paths.length, 3, "Usage: node tests/reference.mjs <game.ppm> <editor.ppm> <web.ppm>");
+const mode = paths[0]?.startsWith("--") ? paths.shift() : "";
+assert(paths.length === 3 && ["", "--copper", "--marker", "--placed"].includes(mode),
+       "Usage: node tests/reference.mjs [--copper|--marker|--placed] game.ppm editor.ppm view.ppm");
 const width = 960, height = 540;
 const images = paths.map(path => {
     const raw = readFileSync(path);
@@ -69,6 +71,24 @@ for (let i = 1; i < images.length; ++i) {
 }
 for (const [i, image] of images.entries()) {
     assert.deepEqual(rgb(image, 0, 0), [5, 7, 14], "clear color");
+    if (mode === "--marker" || mode === "--placed") {
+        const placed = mode === "--placed";
+        const plaque = [];
+        for (let x = 0; x < width; ++x) {
+            if (rgb(image, x, 270)[2] >= 252) plaque.push(x);
+        }
+        const center = (plaque[0] + plaque.at(-1) + 1) / 2;
+        const span = plaque.at(-1) - plaque[0] + 1;
+        console.log(paths[i], { center, span });
+        assert(Math.abs(center - (placed ? 542 : 480)) <= 2, "Plaque position");
+        assert(Math.abs(span - (placed ? 125 : 234)) <= 2, "Plaque width");
+        // The front face of the arrow is closer than the plaque.
+        const [x, y, dx, dy] = placed ? [552, 295, 18, 34] : [480, 325, 40, 74];
+        assert(rgb(image, x, 270 - dy)[0] >= 252, "Missing upward tip");
+        assert(rgb(image, x + dx, y)[0] >= 252, "Missing right tab");
+        assert(rgb(image, x - dx, y)[2] >= 252, "Unexpected left tab");
+        continue;
+    }
     let max = 0;
     for (let tile = 0; tile < 16; ++tile) {
         const x = Math.floor(width / 2 + ((tile % 8 + 0.5) * 0.33 - 1.32) * focal / 1.75);
@@ -90,5 +110,10 @@ for (const [i, image] of images.entries()) {
     const smooth = bright(355, 605), rough = bright(625, 875);
     const [r, g, b] = rgb(image, 200, 200);
     console.log(paths[i], { chartMax: max, smooth, rough, ceramic: [r, g, b] });
-    assert(smooth > 0 && rough > smooth && g > r + 50 && b > r + 50, "Unexpected finishes");
+    assert(g > r + 50 && b > r + 50, "Unexpected ceramic");
+    if (mode === "--copper") {
+        assert(smooth > 80 && rough > 80, "Expected two broad copper reflections");
+    } else {
+        assert(smooth > 0 && rough > smooth, "Unexpected finishes");
+    }
 }

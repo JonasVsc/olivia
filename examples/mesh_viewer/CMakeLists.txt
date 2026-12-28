@@ -18,3 +18,16 @@ if(VIEWER_SCENE)
 endif()
 olivia_add_game(SOURCES game.c MESH_ASSET ${scene} LIVE_ASSET ${placement}
                 TEST test_game.c WASM_TEST wasm.mjs)
+
+if(VIEWER_SCENE AND TARGET olivia_desktop)
+    add_executable(olivia_preview EXCLUDE_FROM_ALL "${OLIVIA_ROOT}/src/preview.c")
+    olivia_c23(olivia_preview)
+    target_link_libraries(olivia_preview PRIVATE olivia_desktop olivia_engine olivia_game
+                          olivia_mesh_reader olivia_scene olivia_scene_file)
+    # Share the game's packaged filenames and directory, even for multi-config builds.
+    target_compile_definitions(olivia_preview PRIVATE "$<TARGET_PROPERTY:olivia,COMPILE_DEFINITIONS>")
+    get_target_property(binary olivia_asset_${scene} OLIVIA_BINARY)
+    get_filename_component(dir "${binary}" DIRECTORY)
+    olivia_mesh_runtime(olivia_preview "${dir}")
+    add_dependencies(olivia_preview olivia_asset_${scene} olivia_scene_copy)
+endif()

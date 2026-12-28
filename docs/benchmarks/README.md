@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Blender viewport preview](2026-12-28-preview.md) measured
+  a median 245.41 ms from **Refresh** to drawing the PBR frame and
+  258.70 ms after changing copper roughness.
 - [2026-12-28 — Persistent scenes](2026-12-28-scenes.md) measured
   0.979 ms to save and 0.153 ms to reopen a three-node scene.
 - [2026-12-28 — Blender export and live asset reload](2026-12-28-reload.md)

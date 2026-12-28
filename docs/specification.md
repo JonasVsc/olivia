@@ -100,7 +100,7 @@ by parent world scale to parent world XYZ. Local and world components
 must be finite, each coordinate in [−1000, 1000] m and each scale in
 [0.01, 100]. Reparenting keeps local values unchanged.
 
-The editor and both runtimes multiply the game's camera matrix by the
+The editor, Blender preview and both runtimes multiply the game's camera matrix by the
 mesh world transform in separate storage. They pass the resulting
 matrix and, for PBR, `(world_eye − world_position) / world_scale`
 followed by 1. Translation and positive uniform scale preserve the
@@ -139,8 +139,50 @@ teal ceramic on the left, copper of roughness 0.25 in the middle
 and 0.75 on the right. At y = 164, the rough reflection spans more
 pixels with red above 150. All 16 chart probes must agree with the
 independent calculation within 3 levels per channel. Against the
-standalone game, the editor and browser must each meet that RGB
+standalone game, the editor, browser and native-size Blender preview must each meet that RGB
 tolerance at 99% or more of the foreground pixels in either image.
+
+## Blender viewport preview
+
+The [Blender 5.3 script](../tools/blender.py) registers **Olivia** as a
+session render engine. **Refresh** in **Render Properties > Olivia Preview**
+uses the last exported GLB and saved scene. It does not export edits,
+track unsaved placement, orbit with the Blender camera or provide a
+final render. Use **File > Export > Export to Olivia** for mesh and
+material edits. Save placement in Olivia Editor. Refresh after either change.
+
+Select a trusted desktop build of the [viewer](../examples/mesh_viewer/CMakeLists.txt)
+with `VIEWER_SCENE=ON`. The configuration must match the single build
+type or one of the generator's configurations. The active marker or
+reference profile must select the GLB and scene beside the open
+`.blend` with the same stem. The build path is session state.
+Only one refresh can run at a time. Use separate directories for
+the preview build and any running editor.
+
+The operator builds only `olivia_preview` and its dependencies, then
+runs [the helper](../src/preview.c) with a new, temporary output path.
+It loads the same packaged `.omesh` and `.oscene` as the game. It calls
+`olivia_frame` at 960 × 540 with zero elapsed time and no input, then
+`scene_draw` for the matrix and PBR eye. It uses the [desktop Vulkan
+renderer](../src/graphics/vulkan.c) with a graphics queue, depth and an
+RGBA8 UNORM color attachment supporting transfer reads. It needs no
+surface, swapchain or presentation queue. A copy to coherent host memory
+completes before the CPU reads the pixels.
+
+On success the helper writes exactly 2,073,600 bytes of tightly packed,
+top-down display RGBA8 with opaque alpha. A failed build, nonzero exit
+or wrong byte count retains the previous frame, marked stale. The
+panel reports the failure and the system console gives the details.
+Correct the input and refresh again.
+
+In **Rendered** shading, the viewport uploads each new image once.
+It centers the image at native size or scales it down proportionally.
+The preview uses the [same lighting and sRGB encoding](#physically-based-rendering).
+For the sample scenes it temporarily selects **Raw** with neutral
+exposure, gamma and look, disabling curves, white balance and dithering.
+Switching engines or unregistering restores the original color controls.
+Saving the file preserves the prior engine and color settings. Loading
+another file clears the frame and build selection.
 
 ## Compiled mesh assets
 
@@ -520,6 +562,7 @@ Wasm linking untouched.
 | `MESH_ASSET`, `BUILD_TESTING=ON` | Adds [`olivia_mesh_compiler`](../tests/mesh.mjs) for conversion, malformed input and publication. Desktop also runs [`olivia_mesh_file`](../tests/mesh_file.c) for validation and comparison with embedded arrays. Web tests receive the binary path after the Wasm path for the same comparison. |
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
+| Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 

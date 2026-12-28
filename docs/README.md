@@ -8,6 +8,8 @@ in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
 You can [export changes from Blender during Play](#reload-a-blender-edit-during-play).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
+You can also [preview the saved scene in Blender](#preview-olivia-in-blender)
+with the game's camera, materials and lighting.
 Both games use **WASD** or the
 **arrow keys**. On desktop, press **Escape** or close the window to exit.
 
@@ -251,6 +253,51 @@ the executable. See the [viewer guide](../examples/mesh_viewer/README.md#package
 for the web and PBR builds, the [scene format](specification.md#persistent-scenes)
 for limits and the [measurements](benchmarks/2026-12-28-scenes.md) for costs.
 
+## Preview Olivia in Blender
+
+Use Blender 5.3.1, Node.js 22.2 or newer and the
+[desktop build tools](#build-and-test-on-windows). In Developer PowerShell
+at the Olivia root, start with a new viewer copy. Keep the same environment
+for Blender so it can run CMake and the compiler.
+
+```powershell
+New-Item -ItemType Directory -Force build/010 | Out-Null
+Copy-Item examples/mesh_viewer build/010/viewer -Recurse
+cmake -S build/010/viewer -B build/010/editor -G Ninja "-DOLIVIA_ROOT=$PWD" -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DOLIVIA_BUILD_EDITOR=ON -DVIEWER_SCENE=ON -DVIEWER_PBR=ON
+cmake --build build/010/editor
+$blender = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe'
+& $blender --disable-autoexec build/010/viewer/reference.blend --python "$PWD/tools/blender.py"
+```
+
+1. Open **Render Properties** and set **Render Engine** to **Olivia**.
+   Switch the **3D Viewport** to **Rendered**. Hide overlays and gizmos.
+2. In **Olivia Preview**, select the absolute path to `build/010/editor`
+   under **Build Directory**. Choose only a trusted build because
+   **Refresh** runs its build commands and executable. Select **Release**
+   and click **Refresh**. The first refresh builds the preview tool.
+3. Look for a narrow highlight on the middle sphere, a broader one
+   on the right and a red tile at the upper left of the chart.
+   The image stays centered and scales down to fit. Use a viewport at
+   least 960 × 540 pixels for the full resolution.
+
+![Olivia Preview and the PBR scene in Blender's Rendered viewport](preview.png)
+
+4. From another Developer PowerShell at the root, run
+   `./build/010/editor/olivia.exe`. Close it, then run
+   `./build/010/editor/olivia_editor.exe build/010/editor`. Leave the
+   inspector hidden. Compare both initial views with Blender.
+5. Close the editor. In Blender, change **Polished copper** roughness
+   from 0.25 to 0.75. Choose **File > Export > Export to Olivia** in
+   Object Mode, then click **Refresh**. Reopen the game and editor.
+   The middle reflection should broaden in all three views.
+
+The preview shows the last successful export and the saved placement
+from the viewer's front camera. To run the editor during refresh, configure
+a second build directory for Blender from the same copy. See the
+[capture and retry checks](../examples/mesh_viewer/README.md#check-the-blender-viewport),
+[preview contract](specification.md#blender-viewport-preview) and
+[timings](benchmarks/2026-12-28-preview.md).
+
 ## Rebuild one asset
 
 After [exporting the marker](../examples/mesh_viewer/README.md), run
@@ -320,5 +367,5 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
   implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
-  [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md)
-  and [Task 009](plans/009.md).
+  [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md),
+  [Task 009](plans/009.md) and [Task 010](plans/010.md).
