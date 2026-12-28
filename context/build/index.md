@@ -17,7 +17,9 @@ generated files, and CTest registration.
 ## Check the build
 
 Configure a fresh build directory, build the affected targets, and run
-their tests. Repeat the build without edits to check for unnecessary work.
+their tests. Check that CTest actually ran the intended tests. If it found
+none, report the gap and check the configuration and test registration.
+Repeat the build without edits to check for unnecessary work.
 Report the generator, compiler, configuration, and any checks you could
 not run. Distinguish a standalone example from a repository build.
 

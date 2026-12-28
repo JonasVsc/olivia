@@ -26,6 +26,7 @@ at the repository root.
 | Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |
 | Write, review, or optimize C23 code, headers, or tests | [Coding index](context/coding/index.md) | Module contracts, callers, tests, and build targets |
 | Configure, change, review, or troubleshoot the build | [Build index](context/build/index.md) | CMake files, presets, toolchains, and continuous integration jobs |
+| Review a code, test, or build change | [Review index](context/review/index.md) and the applicable technical guides | User requirements, the patch, and affected callers |
 | Change development tools | Manifests, scripts, or configuration | Continuous integration jobs and setup instructions |
 | Write, edit, or review documentation or specifications | [Documentation index](context/documentation/index.md) | Requirements, examples, and implementation |
 | Create a commit or write, edit, or review a commit message | [Commit index](context/commits/index.md) and the relevant diff | Related issues and scope names in recent commits |
@@ -47,3 +48,15 @@ Check claims about current behavior against the available code and tests.
 Run the smallest check that demonstrates the requested outcome. Report what
 you verified, any discrepancies that affect the task, and any uncertainty
 that remains.
+
+For routine local edits, your own focused checks usually suffice. After
+implementing and testing a change, follow the [review index](context/review/index.md)
+and start one reviewer subagent with a fresh conversation if any of these
+conditions apply.
+
+- The user requests an independent review.
+- The change affects a public contract, memory safety, concurrency, or a
+  persistent data format.
+- The change affects shared build rules or how tests are discovered or run.
+
+If you are the reviewer, perform the review yourself.

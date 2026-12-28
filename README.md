@@ -13,8 +13,14 @@ coding and build indexes.
 | --- | --- | --- |
 | Write, review, or optimize C code and tests | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
 | Configure, change, or troubleshoot the build | [Build index](context/build/index.md) | [CMake guide](context/build/cmake.md) |
+| Review a code, test, or build change | [Review index](context/review/index.md) | [Independent review](context/review/independent-review.md) |
 | Write or review documentation and specifications | [Documentation index](context/documentation/index.md) | [Documentation standard](context/documentation/documentation-standard.md) and [normative language](context/documentation/normative-language.md) |
 | Create a commit or review a commit message | [Commit index](context/commits/index.md) | [Conventional Commits](context/commits/conventional-commits.md) |
+
+The author writes and runs focused tests. For [higher-risk changes](AGENTS.md#verify-the-result),
+a second agent reviews the patch and runs checks independently. The
+reviewer gets the requirements and the patch without the author's chat
+history.
 
 ## Add a documentation guide
 
