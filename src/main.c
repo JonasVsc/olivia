@@ -8,6 +8,9 @@
 #ifdef OLIVIA_MESH_FILE
 #include "mesh_file.h"
 #endif
+#ifdef OLIVIA_SCENE_FILE
+#include "scene_file.h"
+#endif
 #ifdef OLIVIA_BENCHMARK
 #include "benchmark.h"
 #endif
@@ -15,6 +18,13 @@
 int main(void) {
 #ifdef OLIVIA_BENCHMARK
     const double start_s = platform_time_s();
+#endif
+#ifdef OLIVIA_SCENE_FILE
+    scene model;
+    float draw[20];
+    if (!scene_file_load(&model, OLIVIA_SCENE_FILE, OLIVIA_SCENE_ASSET, true)) {
+        return EXIT_FAILURE;
+    }
 #endif
 #ifdef OLIVIA_MESH_FILE
     mesh_file loaded;
@@ -74,7 +84,11 @@ int main(void) {
         previous_s = now_s;
 #endif
         const float *transform = olivia_frame(elapsed_s, input, platform_width(), platform_height());
-        if (!graphics_draw(transform)) {
+#ifdef OLIVIA_SCENE_FILE
+        scene_draw(&model, transform, surface != NULL, draw);
+        transform = draw;
+#endif
+        if (!graphics_draw(transform, NULL)) {
             result = EXIT_FAILURE;
             break;
         }

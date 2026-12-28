@@ -3,12 +3,16 @@
 
 #include "olivia.h"
 #include "../platform/platform.h"
+#include "../scene.h"
 
 typedef struct session {
     const olivia_api *api;
     // For ABI 4, supply a validated file's surface before initial install.
     // A zero draw count denotes a plain mesh. The caller owns this data.
     const olivia_pbr *asset;
+    // Optional placement for a live asset. Borrow through session_close.
+    scene *model;
+    float draw[20];
     void *state;
     float x, y, offset_x, offset_y;
     bool playing, selected, dragging;

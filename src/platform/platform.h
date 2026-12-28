@@ -15,7 +15,7 @@ input_sample platform_input(void);
 
 typedef struct viewport_input {
     int x, y, press_x, press_y;
-    bool pressed, held, released, toggle;
+    bool pressed, held, released, toggle, panel;
 } viewport_input;
 
 static inline void viewport_motion(viewport_input *pointer, int x, int y) {

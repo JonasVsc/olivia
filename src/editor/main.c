@@ -1,5 +1,6 @@
 #include "reload.h"
 #include "session.h"
+#include "panel.h"
 #include "../graphics/graphics.h"
 
 #include <stdio.h>
@@ -11,20 +12,23 @@ static double trace[1000000];
 static size_t samples;
 #endif
 
-static void title(const session *s, bool restart) {
+static void title(const session *s, bool restart, bool dirty) {
     platform_title(restart ? "Olivia Editor - Play - F5 to restart layout" :
                    s->playing ? "Olivia Editor - Play" :
+                   dirty ? "Olivia Editor - Edit - Unsaved - F2 Inspector" :
+                   s->model ? "Olivia Editor - Edit - F2 Inspector" :
                    s->selected ? "Olivia Editor - Edit - Selected" : "Olivia Editor - Edit");
 }
 
 static int run(session *s, module **active, asset_update **asset, double start_s) {
+    static panel inspector;
     module *pending = NULL;
     int result = EXIT_SUCCESS;
     bool first = true;
     bool asset_changed = false;
     double asset_ms = 0;
     double previous = platform_time_s();
-    title(s, false);
+    title(s, false, false);
     while (platform_poll()) {
         const viewport_input mouse = platform_viewport();
         const bool selected = s->selected;
@@ -59,7 +63,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
                 }
             }
             if (was_pending != (pending != NULL)) {
-                title(s, pending && s->playing);
+                title(s, pending && s->playing, inspector.dirty);
             }
         }
         asset_update *update = *asset ? reload_poll_asset() : NULL;
@@ -77,14 +81,22 @@ static int run(session *s, module **active, asset_update **asset, double start_s
                         "Upload failed for %s. Keeping current asset.\n", reload_asset_path());
             }
         }
+        const bool dirty = inspector.dirty;
+        const graphics_overlay *overlay = NULL;
+        // Apply clicks before composing this frame. Discard any click in
+        // the same input batch as a transition into or out of Play.
+        if (s->model && s->playing == mouse.toggle) {
+            overlay = panel_update(&inspector, mouse.toggle ? (viewport_input){.toggle = true} : mouse,
+                                   platform_width(), platform_height(), s->model, reload_scene_path());
+        }
         const double now = platform_time_s();
         const float *t = session_frame(s, mouse, platform_input(), now - previous,
                                        platform_width(), platform_height());
         previous = now;
-        if (mouse.toggle || selected != s->selected) {
-            title(s, pending && s->playing);
+        if (mouse.toggle || selected != s->selected || inspector.dirty != dirty) {
+            title(s, pending && s->playing, inspector.dirty);
         }
-        if (!graphics_draw(t)) {
+        if (!graphics_draw(t, overlay)) {
             result = EXIT_FAILURE;
             break;
         }
@@ -120,12 +132,16 @@ static int run(session *s, module **active, asset_update **asset, double start_s
 int main(int argc, char **argv) {
     const double start_s = platform_time_s();
     asset_update *asset = NULL;
-    module *active = argc == 2 ? reload_open(argv[1], &asset) : NULL;
+    scene model;
+    module *active = argc == 2 ? reload_open(argv[1], &asset, &model) : NULL;
     if (!active) {
         fputs("Usage: olivia_editor <built project directory> (matching configuration required)\n", stderr);
         return EXIT_FAILURE;
     }
-    session s = {.asset = asset ? &asset->file.surface : NULL};
+    session s = {
+        .asset = asset ? &asset->file.surface : NULL,
+        .model = reload_scene_path() ? &model : NULL,
+    };
     int result = EXIT_FAILURE;
     if (session_install(&s, active->api) != SESSION_READY) {
         fputs("Invalid initial game ABI, storage or mesh.\n", stderr);

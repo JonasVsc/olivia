@@ -1,8 +1,39 @@
 #include "olivia.h"
 
+#ifdef OLIVIA_SCENE_ASSET
+#include "../scene.h"
+
+extern const unsigned char scene_bytes[];
+extern const size_t scene_length;
+static scene model;
+static const char *error;
+
+// The page can read this static diagnostic if the first frame fails.
+const char *scene_error(void) {
+    return error;
+}
+#endif
+
 // One instance per canvas. JavaScript borrows the same transform each frame.
 const float *frame(double elapsed_s, unsigned held, unsigned pressed, uint32_t width, uint32_t height) {
+#ifdef OLIVIA_SCENE_ASSET
+    static float draw[20];
+    if (!model.count) {
+        error = scene_decode(&model, scene_bytes, scene_length, OLIVIA_SCENE_ASSET);
+        if (error) {
+            return NULL;
+        }
+    }
+    const float *camera = olivia_frame(elapsed_s, (input_sample){held, pressed}, width, height);
+#ifdef OLIVIA_PBR
+    scene_draw(&model, camera, true, draw);
+#else
+    scene_draw(&model, camera, false, draw);
+#endif
+    return draw;
+#else
     return olivia_frame(elapsed_s, (input_sample){held, pressed}, width, height);
+#endif
 }
 
 #ifdef OLIVIA_MESH_GAME

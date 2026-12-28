@@ -17,8 +17,21 @@ bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface);
 // the initial mesh. On failure keep the old asset. As for any device loss,
 // an unrecoverable synchronization error also fails the next draw.
 [[nodiscard]] bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface);
-// Borrow the matching olivia_frame layout for this call.
-bool graphics_draw(const float *transform);
+
+// Opaque 0xRRGGBB in display space, in pixels from the upper left.
+typedef struct graphics_rect {
+    int x, y, width, height;
+    uint32_t rgb;
+} graphics_rect;
+
+typedef struct graphics_overlay {
+    const graphics_rect *rects;
+    size_t count;
+} graphics_overlay;
+
+// Borrow the matching olivia_frame layout and optional overlay for this call.
+// Draw the count rectangles in array order, clipped to the render area.
+bool graphics_draw(const float *transform, const graphics_overlay *overlay);
 // False when the last draw was skipped, including during a resize.
 bool graphics_presented(void);
 void graphics_shutdown(void);

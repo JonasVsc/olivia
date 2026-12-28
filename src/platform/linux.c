@@ -18,7 +18,7 @@ static uint32_t width, height;
 static bool mapped, detectable_repeat;
 static bool keys[256];
 static unsigned pressed;
-static KeyCode left, right, up, down, a, d, w, s, escape, f5;
+static KeyCode left, right, up, down, a, d, w, s, escape, f2, f5;
 static viewport_input pointer;
 
 viewport_input platform_viewport(void) {
@@ -26,6 +26,7 @@ viewport_input platform_viewport(void) {
     pointer.pressed = false;
     pointer.released = false;
     pointer.toggle = false;
+    pointer.panel = false;
     return sample;
 }
 
@@ -47,6 +48,7 @@ static void map_keys(void) {
     w = XKeysymToKeycode(display, XK_w);
     s = XKeysymToKeycode(display, XK_s);
     f5 = XKeysymToKeycode(display, XK_F5);
+    f2 = XKeysymToKeycode(display, XK_F2);
     escape = XKeysymToKeycode(display, XK_Escape);
 }
 
@@ -152,8 +154,9 @@ bool platform_poll(void) {
             if (event.xkey.keycode < 256) {
                 if (event.type == KeyPress) {
                     const unsigned before = held_input();
-                    if (event.xkey.keycode == f5 && !keys[f5]) {
-                        pointer.toggle = true;
+                    if (!keys[event.xkey.keycode]) {
+                        pointer.toggle |= event.xkey.keycode == f5;
+                        pointer.panel |= event.xkey.keycode == f2;
                     }
                     keys[event.xkey.keycode] = true;
                     pressed |= held_input() & ~before;

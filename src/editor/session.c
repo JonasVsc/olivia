@@ -46,6 +46,7 @@ asset_result session_replace_asset(session *s, const olivia_pbr *asset) {
 
 session_result session_install(session *s, const olivia_api *api) {
     if (!api || api->abi < OLIVIA_ABI || api->abi > OLIVIA_ASSET_ABI ||
+        (s->model && !s->asset) ||
         (api->abi == OLIVIA_ASSET_ABI) != (s->asset != NULL) ||
         !api->layout || !api->start || !api->frame ||
         !api->size || api->size > 16 * 1024 * 1024 || !api->alignment ||
@@ -118,13 +119,14 @@ const float *session_frame(session *s, viewport_input mouse, input_sample keys,
         reset(s);
         elapsed_s = 0;
     }
-    if (s->playing) {
-        return s->api->frame(s->state, elapsed_s, keys, width, height);
-    }
-
     const input_sample idle = {0};
-    const float *t = s->api->frame(s->state, 0, idle, width, height);
-    if (s->api->abi != OLIVIA_ABI || !width || !height || mouse.toggle) {
+    const float *t = s->api->frame(s->state, s->playing ? elapsed_s : 0,
+                                  s->playing ? keys : idle, width, height);
+    if (s->model) {
+        scene_draw(s->model, t, s->asset->draw_count != 0, s->draw);
+        return s->draw;
+    }
+    if (s->playing || s->api->abi != OLIVIA_ABI || !width || !height || mouse.toggle) {
         return t;
     }
     if (mouse.pressed) {

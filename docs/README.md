@@ -6,6 +6,8 @@ browsers with WebGPU. Move the triangle in the default
 in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
 You can [export changes from Blender during Play](#reload-a-blender-edit-during-play).
+To move a mesh and keep its position across sessions,
+[edit and save a scene](#edit-and-save-a-scene).
 Both games use **WASD** or the
 **arrow keys**. On desktop, press **Escape** or close the window to exit.
 
@@ -198,6 +200,57 @@ failure and retry check in a scratch project, run
 [`./tests/reload.ps1`](../tests/reload.ps1) from the same directory in
 Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in Play`.
 
+## Edit and save a scene
+
+Use a fresh viewer copy so you can keep the original art and placement
+for comparison. From the Olivia root in Developer PowerShell with the
+[desktop tools](#build-and-test-on-windows) and Node.js 22.2 or newer,
+enable scenes and build both the game and editor.
+
+```powershell
+New-Item -ItemType Directory -Force build/009 | Out-Null
+Copy-Item examples/mesh_viewer build/009/viewer -Recurse
+cmake -S build/009/viewer -B build/009/editor -G Ninja "-DOLIVIA_ROOT=$PWD" -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DOLIVIA_BUILD_EDITOR=ON -DVIEWER_SCENE=ON
+cmake --build build/009/editor
+ctest --test-dir build/009/editor --output-on-failure --no-tests=error
+./build/009/editor/olivia_editor.exe build/009/editor
+```
+
+Expect six passing tests, including `olivia_scene`, `olivia_session` and
+`olivia_panel`. At the initial 960 × 540 window size, the arrow starts
+in the middle of a blue plaque about 234 pixels wide.
+
+1. Press **F2** in **Edit**. Select **Marker** in **Hierarchy**.
+   Click **+** beside **X** twice. Both local and world X should read 0.10 m.
+2. Open **Parent** and choose **Offset**. The marker moves under the
+   group in the tree. Local X stays at 0.10 m and world X becomes 0.30 m.
+3. Select **Offset** and click **−** beside **Scale** ten times to reach
+   0.50. Select **Marker** again. World X now reads 0.25 m. The plaque
+   should be about 125 pixels wide and centered near x = 542.
+4. Press **F5** to orbit in **Play**, then **F5** to return to **Edit**.
+   Check that the panel still shows **Unsaved**. Click **Save** and
+   wait for **Saved** before closing. Closing discards unsaved changes.
+5. Repeat the editor launch command and press **F2**. Compare the tree,
+   values and placement with this capture. Press **F2** to hide the panel.
+
+![Reopened scene showing Marker under Offset, local X 0.10 and world X 0.25](inspector.png)
+
+**Save** writes `build/009/viewer/marker.oscene`. If **Save failed**
+appears, check the terminal for the path, release any lock and click
+**Save** again. Keep the editor open until the retry succeeds.
+Close it, then run the following commands. The first build copies the
+scene without relinking. The game should open on the same view.
+
+```powershell
+cmake --build build/009/editor --target olivia --verbose
+./build/009/editor/olivia.exe
+```
+
+For distribution keep `marker.oscene` and `desktop-marker.omesh` beside
+the executable. See the [viewer guide](../examples/mesh_viewer/README.md#package-an-edited-scene)
+for the web and PBR builds, the [scene format](specification.md#persistent-scenes)
+for limits and the [measurements](benchmarks/2026-12-28-scenes.md) for costs.
+
 ## Rebuild one asset
 
 After [exporting the marker](../examples/mesh_viewer/README.md), run
@@ -267,4 +320,5 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
   implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
-  [Task 006](plans/006.md), [Task 007](plans/007.md) and [Task 008](plans/008.md).
+  [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md)
+  and [Task 009](plans/009.md).

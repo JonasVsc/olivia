@@ -6,6 +6,8 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Persistent scenes](2026-12-28-scenes.md) measured
+  0.979 ms to save and 0.153 ms to reopen a three-node scene.
 - [2026-12-28 — Blender export and live asset reload](2026-12-28-reload.md)
   measured median times from GLB publication to presentation of 150.84 ms
   for geometry, 204.18 ms for roughness and 185.16 ms for a texture.

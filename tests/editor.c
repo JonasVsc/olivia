@@ -288,6 +288,34 @@ static void test_live_asset(bool pbr) {
     check("continue orbit", step(&s, (viewport_input){0})[0], 0.225);
     check("restore pose", step(&s, (viewport_input){.toggle = true})[0], 0);
     check("reset kept edit", session_mesh(&s) == &edited.mesh, true);
+
+    scene model = {
+        .mesh = 3, .count = 3,
+        .nodes = {
+            {.id = 1, .local.scale = 1},
+            {.id = 2, .parent = 1, .local = {{0.2f, 0, 0}, 0.5f}},
+            {.id = 3, .parent = 1, .local.scale = 1},
+        },
+    };
+    check("place under offset", scene_edit(&model, 3, 2, (scene_transform){{0.1f}, 1}), true);
+    s.model = &model;
+    const float *placed = step(&s, (viewport_input){0});
+    check("scaled Edit view", placed[2], 0.1);
+    check("separate draw storage", placed != ((camera *)s.state)->transform, true);
+    check("Play placement", step(&s, (viewport_input){.toggle = true})[2], 0.1);
+    check("reload asset with unsaved placement", session_replace_asset(&s, &original), ASSET_READY);
+    check("reload code with unsaved placement", session_install(&s, &game.base), SESSION_READY);
+    check("stable draw storage", step(&s, (viewport_input){0}) == placed, true);
+    check("scaled orbit", placed[0], 0.05);
+    check("offset at orbit", placed[3], 0.225);
+    check("camera unchanged by scale", ((camera *)s.state)->transform[0], 0.1);
+    check("camera unchanged by offset", ((camera *)s.state)->transform[3], 0.2);
+    if (pbr) {
+        check("eye in object space", placed[16], -0.5);
+    }
+    check("Edit scale after Play", step(&s, (viewport_input){.toggle = true})[2], 0.1);
+    check("Edit parent after Play", scene_find(s.model, 3)->parent, 2);
+    check("Edit local after Play", scene_find(s.model, 3)->local.position[0], 0.1);
     session_close(&s);
 }
 

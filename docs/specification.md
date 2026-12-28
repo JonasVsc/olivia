@@ -48,18 +48,72 @@ depth to 1 each frame, compare with `less` and write passing depths.
 The [sample asset](../examples/mesh_viewer/README.md) uses Blender's
 **+Y Up** export and a single indexed primitive. The offline compiler
 validates the embedded binary glTF data before writing a mesh. It performs
-no further axis conversion. At startup the plaque face is 2 m from
+no further axis conversion. With the initial placement the plaque face is 2 m from
 the camera. Its 1 m width projects to 234 ± 2 pixels at 960 × 540.
 An upward arrow with a right tab covers its center. After a half turn
 the plaque covers the arrow, independent of triangle submission order.
+
+## Persistent scenes
+
+With `VIEWER_SCENE=ON` (default off), the viewer selects
+[`marker.oscene`](../examples/mesh_viewer/marker.oscene) or, with
+`VIEWER_PBR=ON`, [`reference.oscene`](../examples/mesh_viewer/reference.oscene).
+Each starts with **Root** (ID 1) and two children, **Offset** (ID 2)
+at (0.20, 0, 0) m and **Marker** or **Reference** (ID 3) at the origin.
+All scales start at 1.
+
+### Scene format
+
+The [decoder](../src/scene.c) accepts exactly 48 header bytes and one
+40-byte record per node. Integers are unsigned 32-bit values. Floats are
+IEEE 754 binary32. Both use little-endian byte order. Text fields contain
+nonempty ASCII followed by a zero byte and zero padding to the field size.
+
+| Header offset | Field |
+| --- | --- |
+| 0 | Four literal bytes `OSCN` |
+| 4 | Version 1 |
+| 8 | Node count, 2 through 8 |
+| 12 | ID of the single mesh leaf |
+| 16 | 32 bytes for the registered asset name, matching the selected `MESH_ASSET` |
+
+| Record offset | Field |
+| --- | --- |
+| 0 | Unique nonzero node ID |
+| 4 | Parent group ID, or zero for the single root |
+| 8 | 16 bytes for the node name |
+| 24 | Three floats for local X, Y and Z in meters |
+| 36 | One float for positive uniform scale |
+
+Node names are unique ignoring ASCII case. Use letters, digits,
+underscores, hyphens, apostrophes and interior spaces. Every node except
+the mesh is a group. Every parent chain must reach the root regardless
+of record order. Missing links, cycles and invalid fields reject the scene.
+Save preserves IDs and record order. The file excludes derived values,
+selection, camera pose and simulation state.
+
+### Placement and drawing
+
+The root's world transform equals its local transform. For each child,
+multiply parent world scale by local scale. Add local XYZ multiplied
+by parent world scale to parent world XYZ. Local and world components
+must be finite, each coordinate in [−1000, 1000] m and each scale in
+[0.01, 100]. Reparenting keeps local values unchanged.
+
+The editor and both runtimes multiply the game's camera matrix by the
+mesh world transform in separate storage. They pass the resulting
+matrix and, for PBR, `(world_eye − world_position) / world_scale`
+followed by 1. Translation and positive uniform scale preserve the
+directions of normals and the directional light. The game camera and
+uploaded mesh remain unchanged.
 
 ## Physically based rendering
 
 With `VIEWER_PBR=ON`, the [viewer](../examples/mesh_viewer/CMakeLists.txt)
 selects [reference.glb](../examples/mesh_viewer/reference.glb). The camera
 adds four floats to the matrix, the world-space eye in meters followed by
-1. The [shared Slang shader](../src/graphics/pbr.slang) uses world-space
-positions and interpolated, renormalized normals. Both renderers cull back
+1. The [shared Slang shader](../src/graphics/pbr.slang) uses object-space
+positions and eye with interpolated, renormalized normals. Both renderers cull back
 faces with counterclockwise fronts and retain the indexed depth test.
 
 - Multiply the linear base color factor by the sRGB-decoded color map.
@@ -80,7 +134,7 @@ faces with counterclockwise fronts and retain the indexed depth test.
   sRGB once for an opaque UNORM output. The clear color is (5, 7, 14)
   in 8-bit RGB. It contributes no lighting.
 
-At 960 × 540 the [reference check](../tests/reference.mjs) expects
+At 960 × 540 with the initial placement, the [reference check](../tests/reference.mjs) expects
 teal ceramic on the left, copper of roughness 0.25 in the middle
 and 0.75 on the right. At y = 164, the rough reflection spans more
 pixels with red above 150. All 16 chart probes must agree with the
@@ -216,6 +270,16 @@ clock and game objects directly. Implement `olivia_frame` for one instance
 with a stable transform address. The desktop renderer and platform objects
 are shared by the two executables. Only the editor loads native game code.
 
+The optional `SCENE <path>` argument requires `LIVE_ASSET` and a registered
+`MESH_ASSET` name of at most 31 characters. The project owns the scene.
+Desktop builds of `olivia` copy it as `<name>.oscene` beside the executable
+for the selected configuration. A scene edit alone updates the copy
+without compiling or linking. Start the game again to load the copy.
+Missing or invalid scenes fail desktop startup with a path and diagnostic.
+Wasm builds [embed the scene bytes](../cmake/scene.cmake) in generated C
+and relink on changes. Like the mesh rules, both use file timestamps.
+Update the timestamp after restoring an older input.
+
 Without a mesh, return four floats for the triangle. Return 20 for a
 PBR asset and 16 for any other mesh. Embedded PBR builds define
 `const olivia_pbr olivia_surface` with immutable geometry, attributes,
@@ -285,13 +349,40 @@ selection. Dragging retains the grab offset and clamps travel. Release
 or focus loss ends dragging. An **F5** press starts fresh state at the
 edited position or stops Play and restores it. Repeating a held key does
 not toggle again. Both modes reuse the same window and Vulkan resources.
-The mesh viewer ignores picking and shows the initial pose in **Edit**.
+The mesh viewer ignores picks on the mesh and shows the initial camera pose in **Edit**.
 **F5** enables the camera in **Play** and restores its initial pose on exit.
+
+### Hierarchy and inspector
+
+For projects with `SCENE`, the editor reads the project file once at
+startup. In **Edit**, **F2** toggles the [panel](../src/editor/panel.c).
+It starts hidden with the mesh as the first selection. Click an indented
+**Hierarchy** row to select by ID. **Inspector** shows the name, parent,
+local coordinates, scale and world position. Each **−** or **+** press
+changes one local value by 0.05. **Parent** lists groups that preserve
+a valid hierarchy and transforms. The root has no parent control.
+Invalid edits leave the tree and placement unchanged. Accepted edits
+update the tree, inspector and view in the same frame.
+
+The panel uses full size at 664 × 530 or larger and half size down to
+167 × 265. Below that it disables controls and asks for a larger window.
+**Play** hides the controls. Selection and edits survive mode changes,
+module replacement and live asset updates.
+
+**Unsaved** indicates a difference from the loaded or last saved scene.
+**Save** [writes and closes](../src/scene_file.c) an exclusive `.tmp`
+sibling before replacing the project file atomically. Identical saves
+preserve the file timestamp. On failure the previous file stays intact,
+**Save failed** appears, and a second press retries the pending edits.
+Use one writer at a time. There is no autosave or merge on external
+edits. Closing discards any pending changes.
+
+### Code replacement
 
 The [worker](../src/editor/reload.c) polls modification times roughly
 every 30 ms between jobs for up to 256 listed game sources and headers,
 including the explicit `MESH` source when present. It watches the selected
-GLB separately for `LIVE_ASSET` projects. It ignores compiled assets,
+GLB separately for `LIVE_ASSET` projects. It ignores the scene, compiled assets,
 generated C and Blender files. Use paths
 under 4096 bytes representable by the host file APIs. Keep CMake and
 the compiler environment available. Give the editor exclusive build
@@ -320,7 +411,9 @@ a fresh session. A newer accepted candidate supersedes a queued one.
 The [viewer](../examples/mesh_viewer/CMakeLists.txt) selects one live
 asset. For these projects the build manifest lists the module path,
 `asset olivia_asset_<name>`, absolute source and binary paths, frame
-float count and watched code paths on separate lines. The editor reads
+float count and watched code paths on separate lines. If configured,
+the line `scene` and the absolute project scene path follow the float
+count and precede the watched code paths. The editor reads
 the configured `.omesh` at startup. A missing, invalid or mismatched
 binary fails startup. Build the project before opening it.
 
@@ -391,6 +484,9 @@ right, up and down bits 1, 2, 4 and 8 respectively. Width and height are
 canvas pixels. The result is a stable byte offset in the exported memory
 for four, sixteen or twenty 32-bit floats. The page reuses a single typed view and uniform
 buffer, and resets the time reference on visibility changes.
+With `SCENE`, the first frame decodes the embedded bytes. On rejection
+it returns zero and the page displays the static diagnostic at the
+offset returned by `scene_error()`.
 Mesh builds also export `positions()` and `indices()` as stable byte offsets
 and `vertex_count()` and `index_count()` as element counts. The page checks
 alignment and memory bounds before creating typed views. It uploads the
@@ -423,6 +519,7 @@ Wasm linking untouched.
 | Web, `BUILD_TESTING=ON` | CTest runs `olivia_wasm` in Node.js for [triangle movement](../examples/minimal_game/wasm.mjs) or [camera and geometry](../examples/mesh_viewer/wasm.mjs), including reuse of Wasm memory. |
 | `MESH_ASSET`, `BUILD_TESTING=ON` | Adds [`olivia_mesh_compiler`](../tests/mesh.mjs) for conversion, malformed input and publication. Desktop also runs [`olivia_mesh_file`](../tests/mesh_file.c) for validation and comparison with embedded arrays. Web tests receive the binary path after the Wasm path for the same comparison. |
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
+| `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 

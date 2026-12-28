@@ -3,10 +3,43 @@
 Use [marker.blend](marker.blend) as the art source. The
 [viewer build](../../docs/README.md#orbit-a-blender-mesh) runs Node.js
 on [marker.glb](marker.glb) and places `desktop-marker.omesh` beside
-the game. You can distribute just these two files on a machine with
+the game. With the default settings, distribute these two files on a machine with
 the required Vulkan driver. To inspect materials, use the
 [PBR build](../../docs/README.md#compare-pbr-in-the-game-editor-and-browser)
 and [reference source](reference.blend) instead.
+
+## Package an edited scene
+
+Follow [Edit and save a scene](../../docs/README.md#edit-and-save-a-scene)
+to change the placement in a viewer copy. With `-DVIEWER_SCENE=ON`,
+the desktop game also needs [marker.oscene](marker.oscene) or
+[reference.oscene](reference.oscene) beside its executable. Build
+`olivia` after saving to update that copy. Reopen the editor to load
+external changes to the project file.
+
+For the browser, use the same project directory and the
+[Wasm tools](../../docs/README.md#build-and-run-on-the-web). From the
+Olivia root in Developer PowerShell, run the following commands.
+
+```powershell
+cmake -S build/009/viewer -B build/009/web -G Ninja "-DOLIVIA_ROOT=$PWD" --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release -DVIEWER_SCENE=ON
+cmake --build build/009/web
+ctest --test-dir build/009/web --output-on-failure --no-tests=error
+node tools/serve.mjs build/009/web
+```
+
+Expect `olivia_mesh_compiler` and `olivia_wasm` to pass. Check the smaller,
+right-shifted plaque at [localhost](http://127.0.0.1:8153/) and stop the
+server with **Ctrl+C**. Rebuild and reload after saving. The two web files
+remain `index.html` and `olivia.wasm`.
+
+For PBR, add `-DVIEWER_PBR=ON` to both configure commands in fresh build
+directories. Select **Reference** in place of **Marker**. Keep the original
+scene for the [reference comparison](#compare-reference-images). To
+restore the initial view, close the editor, copy the original
+`reference.oscene` back into your viewer copy, update its modification
+time and rebuild both targets. Placement edits leave the Blender files
+and exports unchanged.
 
 ## Export to a running editor
 

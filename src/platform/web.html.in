@@ -163,6 +163,10 @@ async function run() {
     }
     const geometry = mesh ? uploadMesh(device, instance.exports, layout, buffer) : null;
     const offset = frame(0, 0, 0, canvas.width, canvas.height);
+    if (!offset && instance.exports.scene_error) {
+        const bytes = new Uint8Array(instance.exports.memory.buffer, instance.exports.scene_error());
+        throw new Error("olivia.wasm scene: " + new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0))));
+    }
     const transform = view(instance.exports, Float32Array, offset, pbr ? 20 : mesh ? 16 : 4);
     const keys = new Map([
         ["ArrowLeft", 1], ["ArrowRight", 2], ["ArrowUp", 4], ["ArrowDown", 8],

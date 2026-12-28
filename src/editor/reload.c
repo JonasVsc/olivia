@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
 #include "../platform/platform.h"
+#include "../scene_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,6 +73,8 @@ static uint64_t modified(const char *path) {
 
 enum { MAX_INPUTS = 256, PATH_CAPACITY = 4096 };
 static char library[PATH_CAPACITY];
+static char scene_path[PATH_CAPACITY];
+static const char asset_prefix[] = "olivia_asset_";
 static struct {
     char path[PATH_CAPACITY];
     uint64_t stamp;
@@ -86,6 +89,10 @@ static struct {
 
 const char *reload_asset_path(void) {
     return asset.source;
+}
+
+const char *reload_scene_path(void) {
+    return scene_path[0] ? scene_path : NULL;
 }
 
 static bool read_line(FILE *file, char *line) {
@@ -104,10 +111,9 @@ static bool read_asset(FILE *file, char *line) {
     // Only a registered identifier enters the shell command. Both paths
     // stay in the manifest and CMake's generated build rules.
     const char *target = line + strlen("asset ");
-    const char prefix[] = "olivia_asset_";
     const char letters[] = "abcdefghijklmnopqrstuvwxyz";
-    if (strncmp(target, prefix, sizeof prefix - 1) ||
-        !strspn(target + sizeof prefix - 1, letters) ||
+    if (strncmp(target, asset_prefix, sizeof asset_prefix - 1) ||
+        !strspn(target + sizeof asset_prefix - 1, letters) ||
         target[strspn(target, "abcdefghijklmnopqrstuvwxyz0123456789_")]) {
         return false;
     }
@@ -129,6 +135,9 @@ static bool read_project(void) {
     bool valid = read_line(file, library) && read_line(file, inputs[0].path);
     if (valid && !strncmp(inputs[0].path, "asset ", 6)) {
         valid = read_asset(file, inputs[0].path) && read_line(file, inputs[0].path);
+        if (valid && !strcmp(inputs[0].path, "scene")) {
+            valid = read_line(file, scene_path) && read_line(file, inputs[0].path);
+        }
     }
     while (valid) {
         inputs[count].stamp = modified(inputs[count].path);
@@ -340,7 +349,7 @@ static void *watch(void *unused) {
 }
 #endif
 
-module *reload_open(const char *directory, asset_update **initial_asset) {
+module *reload_open(const char *directory, asset_update **initial_asset, scene *model) {
 #ifdef _WIN32
     if (_chdir(directory)) {
 #else
@@ -349,6 +358,10 @@ module *reload_open(const char *directory, asset_update **initial_asset) {
         return NULL;
     }
     if (!read_project()) {
+        return NULL;
+    }
+    if (scene_path[0] &&
+        !scene_file_load(model, scene_path, asset.target + sizeof asset_prefix - 1, false)) {
         return NULL;
     }
     module *initial = load_copy();

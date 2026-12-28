@@ -21,6 +21,7 @@ viewport_input platform_viewport(void) {
     pointer.pressed = false;
     pointer.released = false;
     pointer.toggle = false;
+    pointer.panel = false;
     return sample;
 }
 
@@ -77,8 +78,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
         if (wparam < 256) {
             if (message == WM_KEYDOWN) {
                 const unsigned before = held_input();
-                if (wparam == VK_F5 && !keys[wparam] && !(lparam & (1L << 30))) {
-                    pointer.toggle = true;
+                if (!keys[wparam] && !(lparam & (1L << 30))) {
+                    pointer.toggle |= wparam == VK_F5;
+                    pointer.panel |= wparam == VK_F2;
                 }
                 keys[wparam] = true;
                 pressed |= held_input() & ~before;

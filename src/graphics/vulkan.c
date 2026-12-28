@@ -856,7 +856,46 @@ void graphics_shutdown(void) {
     gpu = (struct renderer){0};
 }
 
-static bool record_draw(const frame *slot, uint32_t index, const float *transform) {
+static void record_overlay(VkCommandBuffer cmd, const graphics_overlay *overlay) {
+    // Batch consecutive spans of the same color without reordering layers.
+    enum { BATCH = 128 };
+    VkClearRect spans[BATCH];
+    size_t i = 0;
+    while (i < overlay->count) {
+        const uint32_t rgb = overlay->rects[i].rgb;
+        uint32_t count = 0;
+        do {
+            const graphics_rect *r = &overlay->rects[i++];
+            const int x = r->x < 0 ? 0 : r->x;
+            const int y = r->y < 0 ? 0 : r->y;
+            // Clear rectangles must fit the current image even during resize.
+            const int64_t right = (int64_t)r->x + r->width;
+            const int64_t bottom = (int64_t)r->y + r->height;
+            const int64_t w = (right < gpu.extent.width ? right : gpu.extent.width) - x;
+            const int64_t h = (bottom < gpu.extent.height ? bottom : gpu.extent.height) - y;
+            if (w > 0 && h > 0) {
+                spans[count++] = (VkClearRect){
+                    .rect.offset = {x, y},
+                    .rect.extent = {(uint32_t)w, (uint32_t)h},
+                    .layerCount = 1,
+                };
+            }
+        } while (count < BATCH && i < overlay->count && overlay->rects[i].rgb == rgb);
+        if (count) {
+            const VkClearAttachment fill = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .clearValue.color.float32 = {
+                    ((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f,
+                    (rgb & 255) / 255.0f, 1.0f,
+                },
+            };
+            vkCmdClearAttachments(cmd, 1, &fill, count, spans);
+        }
+    }
+}
+
+static bool record_draw(const frame *slot, uint32_t index, const float *transform,
+                        const graphics_overlay *overlay) {
     const mesh_resources *asset = &gpu.asset;
     const VkCommandBuffer cmd = slot->commands;
     const VkCommandBufferBeginInfo begin = {
@@ -960,6 +999,9 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
     } else {
         vkCmdDraw(cmd, 3, 1, 0, 0);
     }
+    if (overlay) {
+        record_overlay(cmd, overlay);
+    }
     vkCmdEndRendering(cmd);
     dependency.imageMemoryBarrierCount = 1;
     barriers[0].srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
@@ -975,7 +1017,7 @@ bool graphics_presented(void) {
     return gpu.presented;
 }
 
-bool graphics_draw(const float *transform) {
+bool graphics_draw(const float *transform, const graphics_overlay *overlay) {
     gpu.presented = false;
     if (gpu.unfinished.staging.handle) {
         return false;
@@ -1013,7 +1055,7 @@ bool graphics_draw(const float *transform) {
     if (result != VK_SUBOPTIMAL_KHR && !success(result, "acquire image")) {
         return false;
     }
-    if (!record_draw(current, index, transform) ||
+    if (!record_draw(current, index, transform, overlay) ||
         !success(vkResetFences(gpu.device, 1, &current->done), "reset frame fence")) {
         return false;
     }
