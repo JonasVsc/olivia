@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olivia</title>
+<style>
+    body { margin: 0; background: #05070e; color: white; font: 1rem system-ui; }
+    canvas { width: 100vw; height: 100dvh; display: block; }
+    output { position: absolute; inset: 1rem auto auto 1rem; }
+</style>
+<canvas aria-label="Move the triangle with WASD or the arrow keys"></canvas>
+<output></output>
+<script type="module">
+const canvas = document.querySelector("canvas");
+let animation;
+function fail(error) {
+    cancelAnimationFrame(animation);
+    document.querySelector("output").textContent = error.message || String(error);
+}
+
+async function renderer() {
+    const adapter = await navigator.gpu?.requestAdapter();
+    const context = canvas.getContext("webgpu");
+    if (!adapter || !context) {
+        throw new Error("Olivia requires WebGPU on HTTPS or localhost.");
+    }
+    const device = await adapter.requestDevice();
+    device.lost.then(fail);
+    device.onuncapturederror = event => fail(event.error);
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    context.configure({ device, format });
+    const module = device.createShaderModule({ code: `@wgsl@` });
+    const pipeline = await device.createRenderPipelineAsync({
+        layout: "auto",
+        vertex: { module, entryPoint: "vertexMain" },
+        fragment: { module, entryPoint: "fragmentMain", targets: [{ format }] }
+    });
+    const buffer = device.createBuffer({
+        size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    const group = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer } }]
+    });
+    const attachment = {
+        loadOp: "clear", storeOp: "store", clearValue: [0.018, 0.026, 0.055, 1]
+    };
+    const passInfo = { colorAttachments: [attachment] };
+    const commands = [null];
+    function resize() {
+        const limit = device.limits.maxTextureDimension2D;
+        const ratio = Math.min(devicePixelRatio, limit / innerWidth, limit / innerHeight);
+        canvas.width = Math.max(1, Math.floor(innerWidth * ratio));
+        canvas.height = Math.max(1, Math.floor(innerHeight * ratio));
+    }
+    resize();
+    addEventListener("resize", resize);
+    return transform => {
+        device.queue.writeBuffer(buffer, 0, transform);
+        attachment.view = context.getCurrentTexture().createView();
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass(passInfo);
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, group);
+        pass.draw(3);
+        pass.end();
+        commands[0] = encoder.finish();
+        device.queue.submit(commands);
+    };
+}
+
+async function run() {
+    const [draw, { instance }] = await Promise.all([
+        renderer(), WebAssembly.instantiateStreaming(fetch("olivia.wasm"))
+    ]);
+    const { frame, memory } = instance.exports;
+    const transform = new Float32Array(memory.buffer, frame(0, 0, 0, canvas.width, canvas.height), 4);
+    const keys = new Map([
+        ["ArrowLeft", 1], ["ArrowRight", 2], ["ArrowUp", 4], ["ArrowDown", 8],
+        ["KeyA", 16], ["KeyD", 32], ["KeyW", 64], ["KeyS", 128]
+    ]);
+    let held = 0, pressed = 0;
+    function handleKey(event) {
+        const bit = keys.get(event.code);
+        if (!bit) return;
+        if (event.type === "keydown") {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+            held |= bit;
+            pressed |= bit;
+        } else {
+            held &= ~bit;
+        }
+        event.preventDefault();
+    }
+    addEventListener("keydown", handleKey);
+    addEventListener("keyup", handleKey);
+    addEventListener("blur", () => { held = pressed = 0; });
+    let previous;
+    document.addEventListener("visibilitychange", () => { previous = undefined; held = pressed = 0; });
+    function tick(now) {
+        frame((now - (previous ?? now)) / 1000, (held | held >> 4) & 15,
+              (pressed | pressed >> 4) & 15, canvas.width, canvas.height);
+        pressed = 0;
+        previous = now;
+        draw(transform);
+        animation = requestAnimationFrame(tick);
+    }
+    animation = requestAnimationFrame(tick);
+}
+run().catch(fail);
+</script>
+</html>

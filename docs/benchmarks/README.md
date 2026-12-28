@@ -6,7 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
-No benchmark reports have been published yet.
+- [2026-12-27 — Minimal game on Windows](2026-12-27-minimal-game.md)
+  recorded median times of 649.4 ms for a clean Debug build, 245.3 ms
+  after touching `main.c` and 157.534 ms to first present in RelWithDebInfo.
 
 ## Add a report
 

@@ -41,16 +41,16 @@ starts with two positions and a capacity of two. Reset the positions to
 
 After you [build the Debug executable on Windows](../../docs/README.md#build-and-test-on-windows)
 with `BUILD_TESTING=ON`, run this command in PowerShell from the repository
-root to select the startup test.
+root to select the simulation test.
 
 ```powershell
-ctest --test-dir build/vs -C Debug -R '^olivia_startup$' --output-on-failure --no-tests=error
+ctest --test-dir build/vs -C Debug -R '^olivia_game$' --output-on-failure --no-tests=error
 ```
 
-Check that CTest reports one passing test named `olivia_startup`. The
-[current registration](../../CMakeLists.txt) checks successful process
-exit. To verify the printed text, run the executable separately and
-compare its output with `Olivia`.
+Check that CTest reports one passing test named `olivia_game`. The
+[simulation test](../../tests/game.c) checks timing, movement and bounds.
+To verify graphics and keyboard input, run the game separately and move
+the triangle with the arrow keys.
 
 If no tests match, check the build directory, configuration, name filter,
 and [test registration](../build/cmake.md#register-tests). Report the

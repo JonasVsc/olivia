@@ -1,9 +1,62 @@
+#include "game.h"
+#include "graphics/graphics.h"
+#include "platform/platform.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef OLIVIA_BENCHMARK
+#include "benchmark.h"
+#endif
+
 int main(void) {
-    if (puts("Olivia") == EOF) {
+#ifdef OLIVIA_BENCHMARK
+    const double start_s = platform_time_s();
+#endif
+    if (!platform_init()) {
+        fputs("Could not open the Olivia window.\n", stderr);
         return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
+    if (!graphics_init()) {
+        platform_shutdown();
+        return EXIT_FAILURE;
+    }
+
+    game state = {0};
+#ifdef OLIVIA_BENCHMARK
+    int result = EXIT_FAILURE;
+#else
+    int result = EXIT_SUCCESS;
+    double previous_s = platform_time_s();
+#endif
+    while (platform_poll()) {
+#ifdef OLIVIA_BENCHMARK
+        const double elapsed_s = 1.0 / 60.0;
+        const input_sample input = {.held = benchmark_input()};
+#else
+        const double now_s = platform_time_s();
+        const double elapsed_s = now_s - previous_s;
+        const input_sample input = platform_input();
+        previous_s = now_s;
+#endif
+        const float *transform = game_frame(&state, elapsed_s, input, platform_width(), platform_height());
+        if (!graphics_draw(transform)) {
+            result = EXIT_FAILURE;
+            break;
+        }
+#ifdef OLIVIA_BENCHMARK
+        if (graphics_wait_s < 0) {
+            fputs("Benchmark aborted: frame skipped before presentation.\n", stderr);
+            break;
+        }
+        if (benchmark_record(start_s, platform_time_s(), graphics_wait_s)) {
+            result = EXIT_SUCCESS;
+            break;
+        }
+#endif
+    }
+
+    graphics_shutdown();
+    platform_shutdown();
+    return result;
 }

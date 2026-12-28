@@ -8,3 +8,4 @@ and where to find the related documentation.
 
 - [Task 001](001.md) — 2026-12-27 — Build the Olivia C23 executable and run its startup test
 - [Task 002](002.md) — 2026-12-27 — Document the current Olivia C23 behavior
+- [Task 003](003.md) — 2026-12-27 — Run a shared C23 game with Vulkan and WebGPU
