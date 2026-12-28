@@ -1,14 +1,14 @@
 # Olivia
 
-Olivia currently includes guides for writing documentation, reviewing
-specifications, and preparing commits. Start with the
-[agent guide](AGENTS.md) to find the instructions for your task. If you
-plan to edit a tutorial and commit the change, use both indexes below.
+Olivia targets C23. Start with the [agent guide](AGENTS.md) to find the
+instructions for your task. If you change a C function and update its
+tutorial, follow both the coding and documentation indexes.
 
 ## Find a guide
 
 | Task | Start here | Reference |
 | --- | --- | --- |
+| Write, review, or optimize C code and build rules | [Coding index](context/coding/index.md) | [C23 coding style](context/coding/c23-style.md) |
 | Write or review documentation and specifications | [Documentation index](context/documentation/index.md) | [Documentation standard](context/documentation/documentation-standard.md) and [normative language](context/documentation/normative-language.md) |
 | Create a commit or review a commit message | [Commit index](context/commits/index.md) | [Conventional Commits](context/commits/conventional-commits.md) |
 

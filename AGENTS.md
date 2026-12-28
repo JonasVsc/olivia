@@ -24,6 +24,7 @@ at the repository root.
 | Explain behavior | Entry point or named symbol | Callers and examples |
 | Fix a bug | Failing case and the code it exercises | Fixtures, logs, and boundary conditions |
 | Add or change a feature | Similar behavior and its tests | Public interfaces and affected callers |
+| Write, review, or optimize C23 code, headers, tests, or build rules | [Coding index](context/coding/index.md) | Module contracts, callers, tests, and build targets |
 | Change the build or development tools | Manifests, scripts, or configuration | Continuous integration jobs and setup instructions |
 | Write, edit, or review documentation or specifications | [Documentation index](context/documentation/index.md) | Requirements, examples, and implementation |
 | Create a commit or write, edit, or review a commit message | [Commit index](context/commits/index.md) and the relevant diff | Related issues and scope names in recent commits |
