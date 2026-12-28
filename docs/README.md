@@ -1,8 +1,8 @@
 # Olivia C23 project
 
 The [`olivia` executable](../src/main.c) prints `Olivia` and exits.
-The [CMake project](../CMakeLists.txt) requests C23 with compiler extensions
-disabled and registers a startup test by default.
+See the [C23 specification](specification.md) for the current output,
+exit conditions, build settings, and test coverage.
 
 ## Build and test on Windows
 

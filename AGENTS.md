@@ -71,5 +71,8 @@ before recording a task. Exclude work outside the C23 project, even when
 it shares a commit with project changes.
 
 If you authored an eligible change, update the [project documentation](docs/README.md).
+Check the [C23 specification](docs/specification.md) and update affected
+sections in the same change when behavior, interfaces, or build and test
+settings change.
 After verification and any required review, record the completed outcome
 once in the [task log](docs/tasks/README.md).

@@ -25,9 +25,12 @@ log. A CMake snippet tested in a scratch directory for a guide does not.
 1. Verify the outcome against the request and resolve any required review.
    If you cannot verify the main outcome, report the gap and leave the
    task out of the completed log.
-2. Update the relevant project documentation and link new pages from
-   [the project overview](../../docs/README.md). Describe current behavior
-   there so readers can use the software without reading its history.
+2. Compare the [C23 specification](../../docs/specification.md) with the
+   implementation and tests. Revise affected sections in place, remove
+   obsolete claims, and add sections for new public interfaces. Describe
+   inputs, observable results, failure conditions, and how to verify them.
+   Keep proposals and change history out of the specification. Update
+   the [project overview](../../docs/README.md) and link any new pages.
 3. Check the [task log](../../docs/tasks/README.md) for an existing entry
    for this outcome. If it already exists, correct any omissions in place.
    For a new task, increment the highest number in the log or its directory.

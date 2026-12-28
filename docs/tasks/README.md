@@ -7,3 +7,4 @@ and where to find the related documentation.
 ## History
 
 - [Task 001](001.md) — 2026-12-27 — Build the Olivia C23 executable and run its startup test
+- [Task 002](002.md) — 2026-12-27 — Document the current Olivia C23 behavior
