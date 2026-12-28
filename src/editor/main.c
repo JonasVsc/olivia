@@ -17,10 +17,12 @@ static void title(const session *s, bool restart) {
                    s->selected ? "Olivia Editor - Edit - Selected" : "Olivia Editor - Edit");
 }
 
-static int run(session *s, module **active, double start_s) {
+static int run(session *s, module **active, asset_update **asset, double start_s) {
     module *pending = NULL;
     int result = EXIT_SUCCESS;
     bool first = true;
+    bool asset_changed = false;
+    double asset_ms = 0;
     double previous = platform_time_s();
     title(s, false);
     while (platform_poll()) {
@@ -60,6 +62,21 @@ static int run(session *s, module **active, double start_s) {
                 title(s, pending && s->playing);
             }
         }
+        asset_update *update = *asset ? reload_poll_asset() : NULL;
+        if (update) {
+            const double begin = platform_time_s();
+            const asset_result status = session_replace_asset(s, &update->file.surface);
+            if (status == ASSET_READY) {
+                reload_release_asset(*asset);
+                *asset = update;
+                asset_changed = true;
+                asset_ms = (platform_time_s() - begin) * 1000;
+            } else {
+                reload_release_asset(update);
+                fprintf(stderr, status == ASSET_UNCHANGED ? "Unchanged asset %s\n" :
+                        "Upload failed for %s. Keeping current asset.\n", reload_asset_path());
+            }
+        }
         const double now = platform_time_s();
         const float *t = session_frame(s, mouse, platform_input(), now - previous,
                                        platform_width(), platform_height());
@@ -80,6 +97,12 @@ static int run(session *s, module **active, double start_s) {
             fputs("Skipped presentation.\n", stderr);
         }
 #endif
+        if (asset_changed && graphics_presented()) {
+            fprintf(stderr, "Asset %s m00=%.7f m02=%.7f end_s=%.7f swap_ms=%.4f prepare_ms=%.4f path=%s\n",
+                    s->playing ? "Play" : "Edit", t[0], t[2], end, asset_ms,
+                    (*asset)->prepare_ms, reload_asset_path());
+            asset_changed = false;
+        }
         if (first || swapped || mouse.toggle || mouse.released) {
             const bool mesh = session_mesh(s) != NULL;
             fprintf(stderr, "%s %s %s=%.7f %s=%.7f end_s=%.7f swap_ms=%.4f startup_ms=%.3f\n",
@@ -96,24 +119,26 @@ static int run(session *s, module **active, double start_s) {
 
 int main(int argc, char **argv) {
     const double start_s = platform_time_s();
-    module *active = argc == 2 ? reload_open(argv[1]) : NULL;
+    asset_update *asset = NULL;
+    module *active = argc == 2 ? reload_open(argv[1], &asset) : NULL;
     if (!active) {
         fputs("Usage: olivia_editor <built project directory> (matching configuration required)\n", stderr);
         return EXIT_FAILURE;
     }
-    session s = {0};
+    session s = {.asset = asset ? &asset->file.surface : NULL};
     int result = EXIT_FAILURE;
     if (session_install(&s, active->api) != SESSION_READY) {
         fputs("Invalid initial game ABI, storage or mesh.\n", stderr);
     } else if (platform_init()) {
         if (graphics_init(session_mesh(&s), session_surface(&s))) {
-            result = run(&s, &active, start_s);
+            result = run(&s, &active, &asset, start_s);
             graphics_shutdown();
         }
         platform_shutdown();
     }
     reload_stop();
     session_close(&s);
+    reload_release_asset(asset);
     reload_release(active);
 #ifdef OLIVIA_BENCHMARK
     for (size_t i = 0; i < samples; ++i) {

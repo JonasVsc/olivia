@@ -146,7 +146,7 @@ file reports its path and cause on standard error and exits unsuccessfully
 before opening the window. No source files or tools are needed at runtime.
 
 The compiler's `c` target validates a prepared file and emits C in the
-build tree for the development module, native tests and Wasm. These
+build tree for embedded development modules, native tests and Wasm. These
 consumers link static storage valid until unload or exit. The web
 deployment consists of `index.html` and `olivia.wasm` alone.
 
@@ -238,7 +238,17 @@ once at startup. Each frame supplies only the transform.
 
 For `OLIVIA_MODULE`, export `olivia_query(uint32_t abi)`. Return null for
 an unsupported application binary interface (ABI), otherwise return an
-immutable descriptor valid through unload. The editor tries ABI 3
+immutable descriptor valid through unload. With `MESH_ASSET` and
+`LIVE_ASSET` in `olivia_add_game`, CMake defines `OLIVIA_LIVE_ASSET`
+for the module and omits the embedded geometry. The editor requests
+only ABI 4 (`OLIVIA_ASSET_ABI`). Return `&descriptor.base` from an
+[`olivia_asset_api`](../include/olivia.h). Set `frame_floats` to 16
+for version 1 or 20 for version 2 and provide at least that many floats
+of state storage. A mismatch rejects the module. The editor owns the
+asset independently of the module. This option leaves desktop game,
+native test and web asset packaging unchanged.
+
+Otherwise the editor tries ABI 3
 (`OLIVIA_PBR_ABI`), 2 (`OLIVIA_MESH_ABI`) and 1 (`OLIVIA_ABI`) in
 order until a query returns a descriptor. For PBR return the address
 of `olivia_pbr_api.base` with a non-null surface and state of at least
@@ -279,23 +289,24 @@ The mesh viewer ignores picking and shows the initial pose in **Edit**.
 **F5** enables the camera in **Play** and restores its initial pose on exit.
 
 The [worker](../src/editor/reload.c) polls modification times roughly
-every 30 ms for up to 256 listed game sources and headers, including
-the explicit `MESH` source when present. It excludes GLBs, compiled
-assets and generated C. Rebuild and reopen for asset changes. Use paths
+every 30 ms between jobs for up to 256 listed game sources and headers,
+including the explicit `MESH` source when present. It watches the selected
+GLB separately for `LIVE_ASSET` projects. It ignores compiled assets,
+generated C and Blender files. Use paths
 under 4096 bytes representable by the host file APIs. Keep CMake and
 the compiler environment available. Give the editor exclusive build
 access. Reconfigure and reopen after changing the file list or engine.
-A save triggers `cmake --build . --target olivia_module --config <configuration>`
+A code save triggers `cmake --build . --target olivia_module --config <configuration>`
 in that directory. The worker loads a distinct, closed copy of the
 resulting DLL or shared object and hands off the latest candidate.
 A build, load or validation failure reports diagnostics and leaves the
 active session intact. Save again to retry.
 
-Before replacing a module, the editor checks the scene kind and compares
-the two meshes by counts and array bytes while both modules are loaded.
+Before replacing a module, the editor checks the scene kind. For
+embedded meshes it compares counts and array bytes while both modules are loaded.
 For PBR this includes normal and UV data, draw ranges, factors,
 texture descriptors and every mip byte. Addresses may change.
-A change to the scene kind or asset contents requires reopening the project.
+A change to the scene kind or embedded contents requires reopening the project.
 Rejection leaves the active game, state and GPU buffers intact.
 Between frames in **Play**, a compatible replacement preserves all bytes,
 including the clock fraction and pending input. Only after the old calls return
@@ -303,6 +314,43 @@ can the worker unload the previous image. A change to layout ID, size
 or alignment during Play queues a valid replacement until Edit. The
 title requests a restart. Stop with **F5**, then press **F5** again for
 a fresh session. A newer accepted candidate supersedes a queued one.
+
+### Live asset replacement
+
+The [viewer](../examples/mesh_viewer/CMakeLists.txt) selects one live
+asset. For these projects the build manifest lists the module path,
+`asset olivia_asset_<name>`, absolute source and binary paths, frame
+float count and watched code paths on separate lines. The editor reads
+the configured `.omesh` at startup. A missing, invalid or mismatched
+binary fails startup. Build the project before opening it.
+
+In Blender, [Export to Olivia](../tools/blender.py) exports one mesh
+in Object Mode beside a saved `.blend`. A mesh without material slots
+uses the position-only profile. With materials, the operator checks the
+[supported Principled BSDF connections](../examples/mesh_viewer/README.md#export-the-pbr-scene)
+before invoking the glTF exporter. An unsupported connection reports the
+material. Only a successful temporary export replaces the same-stem GLB.
+The compiler checks the exported format and limits separately.
+
+In **Edit** and **Play**, a new GLB modification time triggers
+`cmake --build . --target olivia_asset_<name> --config <configuration>`.
+Use a fresh timestamp when copying an older file. The same worker
+serializes code and asset builds, reads and validates the binary, and
+discards results superseded during preparation. The next scan picks
+up the newer edit. A prepared asset can replace the active one while
+a code layout change waits for **Edit**.
+
+Between frames, the editor compares the new contents with the active
+data. Identical data logs `Unchanged asset` and skips upload. For new
+contents, Vulkan waits for both frame fences, prepares a separate set
+of buffers, draw ranges, textures and descriptors, and retires the
+previous set only after successful upload. It reuses the device, pipeline
+and swapchain. The first successful presentation logs `Asset Play` or
+`Asset Edit`, matrix entries, timing and source path. Replacement keeps
+the session, storage, clock and input intact. A build, read, layout
+or recoverable upload failure reports a diagnostic and keeps the current
+asset. Export again to retry, even when the binary already exists.
+Device loss can still end the session.
 
 ## Desktop
 
@@ -325,7 +373,7 @@ For meshes the device also needs a D32 float or D16 UNORM depth
 attachment and host-visible coherent buffer memory. Vulkan stores both
 geometry arrays and optional normal and UV data in one buffer. Each
 fenced frame slot owns a depth image and view recreated with the swapchain.
-For PBR, upload RGBA8 sRGB and UNORM images once via a coherent staging
+For PBR, upload RGBA8 sRGB and UNORM images once per asset via a coherent staging
 buffer. Complete the copies and transition to shader reads before the
 first draw. Bind the maps per range and push 80 camera bytes plus
 32 material bytes. Only the camera values change during an orbit.
@@ -375,9 +423,10 @@ Wasm linking untouched.
 | Web, `BUILD_TESTING=ON` | CTest runs `olivia_wasm` in Node.js for [triangle movement](../examples/minimal_game/wasm.mjs) or [camera and geometry](../examples/mesh_viewer/wasm.mjs), including reuse of Wasm memory. |
 | `MESH_ASSET`, `BUILD_TESTING=ON` | Adds [`olivia_mesh_compiler`](../tests/mesh.mjs) for conversion, malformed input and publication. Desktop also runs [`olivia_mesh_file`](../tests/mesh_file.c) for validation and comparison with embedded arrays. Web tests receive the binary path after the Wasm path for the same comparison. |
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
-| Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, transitions and module validation. |
+| Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 
 CTest does not exercise window creation, browser events or GPU drawing.
-Use the [interactive checks](README.md) and the [benchmark procedure](benchmarks/README.md)
+Use the [interactive checks](README.md), [Windows reload test](../tests/reload.ps1)
+and [benchmark procedure](benchmarks/README.md)
 for those paths.

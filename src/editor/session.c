@@ -10,11 +10,17 @@ static void reset(session *s) {
 }
 
 const olivia_pbr *session_surface(const session *s) {
+    if (s->asset) {
+        return s->asset->draw_count ? s->asset : NULL;
+    }
     return s->api && s->api->abi == OLIVIA_PBR_ABI ?
            ((const olivia_pbr_api *)s->api)->surface : NULL;
 }
 
 const olivia_mesh *session_mesh(const session *s) {
+    if (s->asset) {
+        return &s->asset->mesh;
+    }
     const olivia_pbr *surface = session_surface(s);
     if (surface) {
         return &surface->mesh;
@@ -23,8 +29,24 @@ const olivia_mesh *session_mesh(const session *s) {
            ((const olivia_mesh_api *)s->api)->mesh : NULL;
 }
 
+asset_result session_replace_asset(session *s, const olivia_pbr *asset) {
+    if (!s->asset || !asset || (s->asset->draw_count != 0) != (asset->draw_count != 0)) {
+        return ASSET_FAILED;
+    }
+    if (asset->draw_count ? graphics_same_pbr(s->asset, asset) :
+                            graphics_same_mesh(&s->asset->mesh, &asset->mesh)) {
+        return ASSET_UNCHANGED;
+    }
+    if (!graphics_replace(&asset->mesh, asset->draw_count ? asset : NULL)) {
+        return ASSET_FAILED;
+    }
+    s->asset = asset;
+    return ASSET_READY;
+}
+
 session_result session_install(session *s, const olivia_api *api) {
-    if (!api || (api->abi != OLIVIA_ABI && api->abi != OLIVIA_MESH_ABI && api->abi != OLIVIA_PBR_ABI) ||
+    if (!api || api->abi < OLIVIA_ABI || api->abi > OLIVIA_ASSET_ABI ||
+        (api->abi == OLIVIA_ASSET_ABI) != (s->asset != NULL) ||
         !api->layout || !api->start || !api->frame ||
         !api->size || api->size > 16 * 1024 * 1024 || !api->alignment ||
         api->alignment > _Alignof(double) || (api->alignment & (api->alignment - 1)) ||
@@ -34,8 +56,15 @@ session_result session_install(session *s, const olivia_api *api) {
     if (s->api && s->api->abi != api->abi) {
         return SESSION_REOPEN;
     }
-    // Compare while both modules are loaded. The renderer owns its copy.
-    if (api->abi == OLIVIA_PBR_ABI) {
+    // Live assets stay with the host. Compare embedded data while both
+    // modules are loaded. The renderer owns its own GPU copy.
+    if (api->abi == OLIVIA_ASSET_ABI) {
+        const uint32_t expected = s->asset->draw_count ? 20 : 16;
+        if (((const olivia_asset_api *)api)->frame_floats != expected ||
+            api->size < expected * sizeof(float)) {
+            return SESSION_INVALID;
+        }
+    } else if (api->abi == OLIVIA_PBR_ABI) {
         const olivia_pbr *surface = ((const olivia_pbr_api *)api)->surface;
         if (api->size < 20 * sizeof(float) || !graphics_valid_pbr(surface)) {
             return SESSION_INVALID;

@@ -1,10 +1,18 @@
 #include "session.h"
+#include "../src/graphics/graphics.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 static int failures;
+static bool reject_upload;
+static unsigned uploads;
+
+bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface) {
+    ++uploads;
+    return !reject_upload && mesh && (!surface || mesh == &surface->mesh);
+}
 
 static void check(const char *name, double actual, double expected) {
     const double error = actual - expected;
@@ -202,6 +210,87 @@ static void test_pbr(void) {
     session_close(&s);
 }
 
+typedef struct camera {
+    float transform[20];
+    double fraction;
+    unsigned pending;
+} camera;
+
+static const float *camera_frame(void *storage, double dt, input_sample keys, uint32_t w, uint32_t h) {
+    camera *state = storage;
+    state->pending |= keys.pressed;
+    state->fraction += dt;
+    return orbit(storage, dt, keys, w, h);
+}
+
+static void test_live_asset(bool pbr) {
+    const float xyz[3] = {0}, shifted[3] = {1};
+    const float normal_uv[5] = {0, 0, 1};
+    const uint16_t indices[3] = {0};
+    const olivia_draw draw = {0, 3, UINT32_MAX, UINT32_MAX, {1, 1, 1, 1}, 0, 1};
+    const olivia_pbr original = {
+        {xyz, indices, 1, 3}, normal_uv, &draw, NULL, pbr ? 1u : 0u, 0,
+    };
+    olivia_pbr edited = original;
+    edited.mesh.positions = shifted;
+    olivia_pbr wrong = original;
+    wrong.draw_count = !original.draw_count;
+    const olivia_asset_api game = {
+        {OLIVIA_ASSET_ABI, 1, sizeof(camera), _Alignof(camera), start_camera, camera_frame},
+        pbr ? 20u : 16u,
+    };
+    session s = {0};
+    check("missing host asset", session_install(&s, &game.base), SESSION_INVALID);
+    s.asset = &original;
+    olivia_asset_api next = game;
+    next.frame_floats = pbr ? 16 : 20;
+    check("wrong frame", session_install(&s, &next.base), SESSION_INVALID);
+    next = game;
+    next.base.size = (game.frame_floats - 2) * sizeof(float);
+    check("short frame storage", session_install(&s, &next.base), SESSION_INVALID);
+    if (session_install(&s, &game.base) != SESSION_READY) {
+        fputs("initial live asset: expected ready, got rejection\n", stderr);
+        ++failures;
+        return;
+    }
+    check("start live camera", step(&s, (viewport_input){.toggle = true})[0], 0);
+    const input_sample keys = {.held = INPUT_RIGHT, .pressed = INPUT_UP};
+    const float *pose = session_frame(&s, (viewport_input){0}, keys, 0.125, 960, 540);
+    const camera *state = s.state;
+    check("live pose", pose[0], 0.125);
+    uploads = 0;
+    check("wrong binary layout", session_replace_asset(&s, &wrong), ASSET_FAILED);
+    check("unchanged", session_replace_asset(&s, &original), ASSET_UNCHANGED);
+    check("no upload", uploads, 0);
+    reject_upload = true;
+    check("upload failure", session_replace_asset(&s, &edited), ASSET_FAILED);
+    check("kept asset", session_mesh(&s) == &original.mesh, true);
+    check("kept state", s.state == state && s.playing && s.api == &game.base, true);
+    reject_upload = false;
+    check("retry", session_replace_asset(&s, &edited), ASSET_READY);
+    check("live mesh", session_mesh(&s) == &edited.mesh, true);
+    check("live materials", session_surface(&s) == (pbr ? &edited : NULL), true);
+    const olivia_pbr duplicate = edited;
+    check("same new data", session_replace_asset(&s, &duplicate), ASSET_UNCHANGED);
+    check("two upload attempts", uploads, 2);
+    check("same session", s.state == state && s.playing && s.api == &game.base, true);
+    next = game;
+    next.base.layout++;
+    check("pending layout", session_install(&s, &next.base), SESSION_RESTART);
+    next = game;
+    check("compatible code", session_install(&s, &next.base), SESSION_READY);
+    check("code kept new asset", session_mesh(&s) == &edited.mesh, true);
+    check("code kept storage", s.state == state, true);
+    state = s.state;
+    check("live fraction", state->fraction, 0.125);
+    check("live tap", state->pending, INPUT_UP);
+    check("live pose after swaps", state->transform[0], 0.125);
+    check("continue orbit", step(&s, (viewport_input){0})[0], 0.225);
+    check("restore pose", step(&s, (viewport_input){.toggle = true})[0], 0);
+    check("reset kept edit", session_mesh(&s) == &edited.mesh, true);
+    session_close(&s);
+}
+
 int main(void) {
     viewport_input release = {.held = true};
     viewport_motion(&release, 30, 20);
@@ -262,5 +351,7 @@ int main(void) {
     session_close(&s);
     test_mesh(&api);
     test_pbr();
+    test_live_asset(false);
+    test_live_asset(true);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

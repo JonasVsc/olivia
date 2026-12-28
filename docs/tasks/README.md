@@ -13,3 +13,4 @@ and where to find the related documentation.
 - [Task 005](005.md) — 2026-12-28 — Orbit a Blender mesh with depth testing in the game, editor and browser
 - [Task 006](006.md) — 2026-12-28 — Rebuild one mesh and load it without relinking the desktop game
 - [Task 007](007.md) — 2026-12-28 — Compare textured PBR materials in Vulkan and WebGPU
+- [Task 008](008.md) — 2026-12-28 — Reload Blender edits during Play without resetting the camera

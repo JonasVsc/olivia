@@ -5,6 +5,7 @@ browsers with WebGPU. Move the triangle in the default
 [minimal game](../examples/minimal_game/game.c) or orbit a Blender model
 in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
+You can [export changes from Blender during Play](#reload-a-blender-edit-during-play).
 Both games use **WASD** or the
 **arrow keys**. On desktop, press **Escape** or close the window to exit.
 
@@ -161,8 +162,41 @@ server with **Ctrl+C** when done.
    and [mipmap measurements](benchmarks/2026-12-28-pbr.md).
 
 Keep `desktop-reference.omesh` beside the standalone game. Restart it
-after rebuilding a texture. Rebuild and reopen the project for the editor.
+after rebuilding a texture. The editor watches the selected GLB.
 The browser still needs only `index.html` and `olivia.wasm`.
+
+## Reload a Blender edit during Play
+
+Use Blender 5.3.1 and the [desktop build tools](#build-and-test-on-windows)
+with Node.js 22.2 or newer. From the Olivia root in Developer PowerShell,
+start with a fresh copy of the viewer. To edit the copper finish instead
+of the arrow, add `-DVIEWER_PBR=ON` to the configure command.
+
+```powershell
+New-Item -ItemType Directory -Force build/008 | Out-Null
+Copy-Item examples/mesh_viewer build/008/viewer -Recurse
+cmake -S build/008/viewer -B build/008/editor -G Ninja "-DOLIVIA_ROOT=$PWD" -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOLIVIA_BUILD_EDITOR=ON
+cmake --build build/008/editor
+./build/008/editor/olivia_editor.exe build/008/editor
+```
+
+1. Press **F5**, orbit slightly with **Right** and release it.
+2. In Blender, open `build/008/viewer/marker.blend` or, for PBR,
+   `build/008/viewer/reference.blend`. Follow the
+   [export instructions](../examples/mesh_viewer/README.md#export-to-a-running-editor)
+   to run [the script](../tools/blender.py), shorten the tab or increase
+   roughness, then choose **File > Export > Export to Olivia**.
+3. Check that the edit appears at the current angle. The terminal shows
+   one `.omesh` build and `Asset Play` with the camera pose. Continue
+   moving. Press **F5** to restore the front view with the edit.
+
+Keep the compiler environment available. A rejected export or build
+leaves the last working scene visible. Fix the reported error and
+export again. See the [editor contract](specification.md#editor) and
+[reload timings](benchmarks/2026-12-28-reload.md). For a repeatable
+failure and retry check in a scratch project, run
+[`./tests/reload.ps1`](../tests/reload.ps1) from the same directory in
+Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in Play`.
 
 ## Rebuild one asset
 
@@ -170,8 +204,8 @@ After [exporting the marker](../examples/mesh_viewer/README.md), run
 `cmake --build build/006/editor --target olivia --verbose`. A change
 to just the mesh regenerates `desktop-marker.omesh` without compiling
 or linking the game. For desktop distribution keep that file beside
-`olivia.exe` or `olivia` and restart the game. To update the editor,
-close it, rebuild `olivia_module` and reopen. For the web, rebuild
+`olivia.exe` or `olivia` and restart the game. Close the editor before
+building in its directory. For the web, rebuild
 `build/006/web` and deploy just `index.html` and `olivia.wasm`.
 
 To see the difference without opening Blender, run the
@@ -215,8 +249,8 @@ To try the camera instead, copy `examples/mesh_viewer` to a fresh path
 and follow the same build steps with a new build directory and Node.js
 22.2 or newer.
 Expect the two additional mesh tests above. Skip dragging.
-Changing `speed` to 2 doubles orbit speed and keeps your pose. Rebuild
-and reopen after geometry changes.
+Changing `speed` to 2 doubles orbit speed and keeps your pose. You can
+also [reload geometry](#reload-a-blender-edit-during-play) in the same session.
 
 For deployment, configure the same project in a new directory without
 `OLIVIA_BUILD_EDITOR`. For WebAssembly use the absolute path to Olivia's
@@ -233,4 +267,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
   implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
-  [Task 006](plans/006.md) and [Task 007](plans/007.md).
+  [Task 006](plans/006.md), [Task 007](plans/007.md) and [Task 008](plans/008.md).

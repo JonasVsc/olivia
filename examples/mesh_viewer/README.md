@@ -8,6 +8,35 @@ the required Vulkan driver. To inspect materials, use the
 [PBR build](../../docs/README.md#compare-pbr-in-the-game-editor-and-browser)
 and [reference source](reference.blend) instead.
 
+## Export to a running editor
+
+Work on a [copy of the viewer](../../docs/README.md#open-an-independent-game-in-the-editor).
+Export replaces the `.glb` beside the saved `.blend` with the same stem.
+Use the copy you configured for the editor. The [viewer](CMakeLists.txt)
+selects `marker.glb` by default or `reference.glb` with `-DVIEWER_PBR=ON`.
+
+1. Start Olivia Editor. Press **F5**, orbit a little with **Right** and
+   release the key while the arrow or the chart is still visible.
+2. Open the corresponding `.blend` in Blender 5.3.1. In the **Scripting**
+   workspace, use the **Text Editor** to open [tools/blender.py](../../tools/blender.py)
+   from the Olivia checkout. Choose **Run Script** once per Blender session.
+3. Edit the [marker](#export-the-source) or the [materials](#export-the-pbr-scene).
+   Return to **Object Mode** and choose **File > Export > Export to Olivia**.
+   The command exports the current scene. Save the `.blend` separately
+   if you want to keep the source edits.
+4. Look for `Asset Play` in the editor terminal. The new shape or finish
+   should appear at the same camera angle. Orbit again, then press **F5**
+   to return to the front view with the new asset. Repeat the export
+   without editing and look for `Unchanged asset`.
+
+The command uses Blender's binary glTF exporter with **+Y Up**. It
+exports positions alone for a mesh without material slots and includes
+normals, UVs and materials for a mesh with slots. It replaces the GLB
+only after the temporary export succeeds. If Blender reports a material
+error, fix the named graph. If the editor reports a preparation error,
+check the [asset limits](../../docs/specification.md#compiled-mesh-assets).
+Export again to retry. Leave the build directory to the editor while it runs.
+
 ## Compare two standalone builds
 
 From the Olivia repository root, with the desktop build tools, Clang,
@@ -29,24 +58,27 @@ pixel (518, 325) changes from orange to blue. The plaque keeps its width.
 
 ## Export the source
 
-1. Open the saved file in Blender 5.3.1. Keep one mesh object with
-   applied transforms and one meter per Blender unit.
-2. To overwrite [marker.glb](marker.glb) beside the source, run this
-   command in Blender's **Python Console**. It uses the bundled glTF
-   exporter, binary output and **+Y Up**.
+Keep one mesh object without material slots, with applied transforms
+and one meter per Blender unit. To shorten the tab from 0.18 to 0.10 m,
+run these lines in Blender's **Python Console** on the original shape,
+pressing **Enter** twice after the loop.
 
-   ```python
-   bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//marker.glb"), export_format="GLB", export_yup=True, export_materials="NONE", export_normals=False, export_texcoords=False, export_tangents=False, export_animations=False, export_skins=False, export_morph=False, export_draco_mesh_compression_enable=False, export_meshopt_compression_enable=False)
-   ```
+```python
+mesh = bpy.data.objects["Marker"].data
+for i in (19, 20, 30, 31): mesh.vertices[i].co.x = 0.10
 
-3. From the Olivia repository root, reuse the configured desktop tree
-   from the viewer build. Run the first command to prepare assets alone.
-   The second also builds the game if needed. Restart to see the change.
+mesh.update()
+```
 
-   ```sh
-   cmake --build build/006/editor --target olivia_assets --verbose
-   cmake --build build/006/editor --target olivia --verbose
-   ```
+[Export to Olivia](#export-to-a-running-editor). For standalone builds,
+close the editor and reuse the configured tree from the viewer build.
+From the repository root, run the first command to prepare assets alone.
+The second also builds the game if needed. Restart the game to see the change.
+
+```sh
+cmake --build build/006/editor --target olivia_assets --verbose
+cmake --build build/006/editor --target olivia --verbose
+```
 
 For the marker, the [compiler](../../tools/mesh.mjs) accepts this layout. Use one
 scene, one node without transform fields and one indexed triangle
@@ -120,22 +152,25 @@ The [reference image](../../docs/reference.png) shows the tested framing.
    ceramic and both copper finishes use constants. **Chart** uses
    **Swatches** as sRGB base color and **MetallicRoughness** as
    non-color data, green to roughness and blue to metallic.
-2. To try a texture change, work on a copy. Paint the upper-left
-   tile green and pack the image. Check the graph before export.
-   Bake unsupported static effects into the maps. A GLB cannot report
-   Blender nodes that the exporter omitted.
-3. In Blender's **Python Console**, export the source beside the saved file.
-
-   ```python
-   bpy.ops.export_scene.gltf(filepath=bpy.path.abspath("//reference.glb"), export_format="GLB", export_yup=True, export_materials="EXPORT", export_normals=True, export_texcoords=True, export_tangents=False, export_animations=False, export_skins=False, export_morph=False, export_draco_mesh_compression_enable=False, export_meshopt_compression_enable=False)
-   ```
-
-4. From the repository root, run
+2. In the **Shader Editor**, set **Polished copper** roughness from
+   0.25 to 0.75. [Export to Olivia](#export-to-a-running-editor).
+   Check that the middle reflection broadens.
+3. Paint the upper-left tile of **Swatches.png** green and pack the
+   image. Export again. In the front view at 960 × 540, pixel (171, 369)
+   should change from red to green.
+4. For a standalone update, close the editor. From the repository root, run
    `cmake --build build/007/editor --target olivia --verbose` for
-   the configured source. After a texture-only change expect one
-   `desktop-reference.omesh` update. Restart the game and inspect the
-   edited tile. Rebuild `olivia_module` and reopen the editor for the
-   same change. Rebuild the web tree before serving it again.
+   the configured source. Restart the game and inspect the edited tile.
+   Rebuild the web tree before serving it again.
+
+Connect the Principled BSDF directly to a single **Material Output** for
+all renderers. Leave other inputs at their defaults. For **Base Color**,
+use a constant or a direct **Image Texture**. For **Roughness** and
+**Metallic**, use constants or the green and blue channels of one
+**Separate Color** node in RGB mode fed by an **Image Texture**.
+Save or pack PNGs and use the default UV coordinates, flat projection,
+linear interpolation and repeat wrapping. Bake unsupported static
+effects into these maps before exporting.
 
 To generate the original artwork in a new directory with Blender on
 your path, run the following from the repository root. The
@@ -147,3 +182,27 @@ Use the checked-in export for pixel comparisons. See the
 ```sh
 blender --background --factory-startup --python examples/mesh_viewer/reference.py -- build/007/art
 ```
+
+## Test the export in background Blender
+
+From the Olivia repository root in PowerShell with Blender on your path,
+use a fresh copy. The [test](../../tests/blender.py) edits in memory and
+exports through the same operator. Each command starts from the saved
+source. You can run the individual commands while playing that copy in
+the editor.
+
+```powershell
+New-Item -ItemType Directory -Force build/008 | Out-Null
+Copy-Item examples/mesh_viewer build/008/viewer -Recurse
+blender --background --factory-startup build/008/viewer/marker.blend --python-exit-code 1 --python tests/blender.py -- short
+blender --background --factory-startup build/008/viewer/marker.blend --python-exit-code 1 --python tests/blender.py -- original
+foreach ($edit in 'rough', 'green', 'reject', 'original') {
+    blender --background --factory-startup build/008/viewer/reference.blend --python-exit-code 1 --python tests/blender.py -- $edit
+}
+```
+
+Expect `OLIVIA_EXPORT` for each run. The green edit includes the roughness
+change. The rejection test deliberately fails publication and connects a
+**Noise Texture** to **Polished copper**. It verifies that the previous
+GLB keeps its bytes and modification time. The final exports restore the
+originals for the [reference comparison](#compare-reference-images).

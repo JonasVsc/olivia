@@ -2,6 +2,7 @@
 #define OLIVIA_RELOAD_H
 
 #include "olivia.h"
+#include "../mesh_file.h"
 
 typedef struct module {
     void *handle;
@@ -9,10 +10,20 @@ typedef struct module {
     char path[96];
 } module;
 
+typedef struct asset_update {
+    mesh_file file;
+    double prepare_ms;
+} asset_update;
+
 // Open one configured build tree for the process lifetime. The main thread
 // owns returned modules. Release each only after its last callback returns.
-[[nodiscard]] module *reload_open(const char *directory);
+// On success also return the initial live asset if configured, else null.
+[[nodiscard]] module *reload_open(const char *directory, asset_update **initial_asset);
 [[nodiscard]] module *reload_poll(void);
+// Transfer ownership to the main thread, independently of module changes.
+[[nodiscard]] asset_update *reload_poll_asset(void);
+void reload_release_asset(asset_update *update);
+const char *reload_asset_path(void);
 // Return a replaced image to the worker after its last frame.
 void reload_retire(module *image);
 void reload_release(module *image);

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
+#include "../platform/platform.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +14,11 @@
 #define EXTENSION ".dll"
 static HANDLE worker;
 static LONG volatile stopping;
-static void *volatile ready, *volatile retired;
+static void *volatile ready, *volatile retired, *volatile prepared;
+
+static asset_update *exchange_asset(asset_update *update) {
+    return InterlockedExchangePointer(&prepared, update);
+}
 
 static module *exchange_retired(module *image) {
     return InterlockedExchangePointer(&retired, image);
@@ -42,6 +47,11 @@ static uint64_t modified(const char *path) {
 static pthread_t worker;
 static atomic_bool stopping;
 static _Atomic(module *) ready, retired;
+static _Atomic(asset_update *) prepared;
+
+static asset_update *exchange_asset(asset_update *update) {
+    return atomic_exchange(&prepared, update);
+}
 
 static module *exchange_retired(module *image) {
     return atomic_exchange(&retired, image);
@@ -68,30 +78,100 @@ static struct {
 } inputs[MAX_INPUTS];
 static size_t count;
 
+static struct {
+    char source[PATH_CAPACITY], binary[PATH_CAPACITY], target[PATH_CAPACITY];
+    bool pbr;
+    uint64_t stamp;
+} asset;
+
+const char *reload_asset_path(void) {
+    return asset.source;
+}
+
+static bool read_line(FILE *file, char *line) {
+    if (!fgets(line, PATH_CAPACITY, file)) {
+        return false;
+    }
+    const size_t length = strcspn(line, "\r\n");
+    if (!length || !line[length]) {
+        return false;
+    }
+    line[length] = 0;
+    return true;
+}
+
+static bool read_asset(FILE *file, char *line) {
+    // Only a registered identifier enters the shell command. Both paths
+    // stay in the manifest and CMake's generated build rules.
+    const char *target = line + strlen("asset ");
+    const char prefix[] = "olivia_asset_";
+    const char letters[] = "abcdefghijklmnopqrstuvwxyz";
+    if (strncmp(target, prefix, sizeof prefix - 1) ||
+        !strspn(target + sizeof prefix - 1, letters) ||
+        target[strspn(target, "abcdefghijklmnopqrstuvwxyz0123456789_")]) {
+        return false;
+    }
+    memcpy(asset.target, target, strlen(target) + 1);
+    if (!read_line(file, asset.source) || !read_line(file, asset.binary) ||
+        !read_line(file, line) || (strcmp(line, "16") && strcmp(line, "20"))) {
+        return false;
+    }
+    asset.pbr = !strcmp(line, "20");
+    asset.stamp = modified(asset.source);
+    return true;
+}
+
 static bool read_project(void) {
     FILE *file = fopen("olivia-" OLIVIA_CONFIG ".txt", "r");
     if (!file) {
         return false;
     }
-    char *line = library;
-    while (fgets(line, PATH_CAPACITY, file)) {
-        const size_t length = strcspn(line, "\r\n");
-        if (!length || !line[length]) {
-            fclose(file);
-            return false;
-        }
-        line[length] = 0;
-        if (line != library) {
-            inputs[count].stamp = modified(line);
-            if (++count == MAX_INPUTS) {
-                break;
-            }
-        }
-        line = inputs[count].path;
+    bool valid = read_line(file, library) && read_line(file, inputs[0].path);
+    if (valid && !strncmp(inputs[0].path, "asset ", 6)) {
+        valid = read_asset(file, inputs[0].path) && read_line(file, inputs[0].path);
     }
-    const bool valid = count && !ferror(file) && fgetc(file) == EOF;
+    while (valid) {
+        inputs[count].stamp = modified(inputs[count].path);
+        ++count;
+        const int next = fgetc(file);
+        if (next == EOF) {
+            valid = !ferror(file);
+            break;
+        }
+        ungetc(next, file);
+        valid = count < MAX_INPUTS && read_line(file, inputs[count].path);
+    }
     fclose(file);
     return valid;
+}
+
+void reload_release_asset(asset_update *update) {
+    if (update) {
+        free(update->file.storage);
+        free(update);
+    }
+}
+
+static asset_update *read_binary(void) {
+    asset_update *update = calloc(1, sizeof *update);
+    if (!update) {
+        fprintf(stderr, "%s: Cannot allocate asset update.\n", asset.binary);
+        return NULL;
+    }
+    FILE *file = fopen(asset.binary, "rb");
+    const char *error = file ? mesh_file_read(file, &update->file) : "Cannot open asset";
+    if (file) {
+        fclose(file);
+    }
+    if (!error && (update->file.surface.draw_count != 0) != asset.pbr) {
+        error = "Unexpected asset layout";
+    }
+    if (error) {
+        fprintf(stderr, "%s: %s\n", asset.binary, error);
+        reload_release_asset(update);
+        return NULL;
+    }
+    return update;
 }
 
 void reload_release(module *image) {
@@ -163,15 +243,10 @@ static module *load_copy(void) {
         reload_release(image);
         return NULL;
     }
-    uint32_t abi = OLIVIA_PBR_ABI;
+    uint32_t abi = asset.target[0] ? OLIVIA_ASSET_ABI : OLIVIA_PBR_ABI;
     image->api = query(abi);
-    if (!image->api) {
-        abi = OLIVIA_MESH_ABI;
-        image->api = query(abi);
-    }
-    if (!image->api) {
-        abi = OLIVIA_ABI;
-        image->api = query(abi);
+    while (!asset.target[0] && !image->api && abi > OLIVIA_ABI) {
+        image->api = query(--abi);
     }
     if (image->api && image->api->abi != abi) {
         image->api = NULL;
@@ -184,8 +259,40 @@ void reload_retire(module *image) {
     reload_release(exchange_retired(image));
 }
 
+static void scan_asset(void) {
+    const uint64_t stamp = modified(asset.source);
+    if (stamp == asset.stamp) {
+        return;
+    }
+    asset.stamp = stamp;
+    reload_release_asset(exchange_asset(NULL));
+    const double begin = platform_time_s();
+    const char format[] = "cmake --build . --target %s --config \"" OLIVIA_CONFIG "\"";
+    char command[sizeof format + sizeof asset.target];
+    snprintf(command, sizeof command, format, asset.target);
+    if (!stamp || system(command) != 0) {
+        fprintf(stderr, "%s: Asset build failed. Keeping current asset.\n", asset.source);
+        return;
+    }
+    asset_update *update = read_binary();
+    if (!update) {
+        return;
+    }
+    // A save during preparation invalidates this result. Leave stamp at
+    // the start value so the next scan builds the newer export.
+    if (modified(asset.source) != stamp) {
+        reload_release_asset(update);
+        return;
+    }
+    update->prepare_ms = (platform_time_s() - begin) * 1000;
+    reload_release_asset(exchange_asset(update));
+}
+
 static void scan(void) {
     reload_release(exchange_retired(NULL));
+    if (asset.target[0]) {
+        scan_asset();
+    }
     bool changed = false;
     for (size_t i = 0; i < count; ++i) {
         const uint64_t stamp = modified(inputs[i].path);
@@ -201,6 +308,12 @@ static void scan(void) {
     }
     module *image = load_copy();
     if (image) {
+        for (size_t i = 0; i < count; ++i) {
+            if (modified(inputs[i].path) != inputs[i].stamp) {
+                reload_release(image);
+                return;
+            }
+        }
         reload_release(exchange(image));
     } else {
         fputs("Module publication failed. Keeping current game.\n", stderr);
@@ -227,7 +340,7 @@ static void *watch(void *unused) {
 }
 #endif
 
-module *reload_open(const char *directory) {
+module *reload_open(const char *directory, asset_update **initial_asset) {
 #ifdef _WIN32
     if (_chdir(directory)) {
 #else
@@ -242,6 +355,11 @@ module *reload_open(const char *directory) {
     if (!initial) {
         return NULL;
     }
+    asset_update *update = asset.target[0] ? read_binary() : NULL;
+    if (asset.target[0] && !update) {
+        reload_release(initial);
+        return NULL;
+    }
 #ifdef _WIN32
     worker = CreateThread(NULL, 0, watch, NULL, 0, NULL);
     if (!worker) {
@@ -249,9 +367,22 @@ module *reload_open(const char *directory) {
     if (pthread_create(&worker, NULL, watch, NULL)) {
 #endif
         reload_release(initial);
+        reload_release_asset(update);
         return NULL;
     }
+    *initial_asset = update;
     return initial;
+}
+
+asset_update *reload_poll_asset(void) {
+#ifdef _WIN32
+    if (!InterlockedCompareExchangePointer(&prepared, NULL, NULL)) {
+#else
+    if (!atomic_load(&prepared)) {
+#endif
+        return NULL;
+    }
+    return exchange_asset(NULL);
 }
 
 module *reload_poll(void) {
@@ -276,4 +407,5 @@ void reload_stop(void) {
 #endif
     reload_release(exchange(NULL));
     reload_release(exchange_retired(NULL));
+    reload_release_asset(exchange_asset(NULL));
 }

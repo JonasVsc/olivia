@@ -13,8 +13,14 @@ bool graphics_same_pbr(const olivia_pbr *a, const olivia_pbr *b);
 // or pass null for the triangle. For PBR pass &surface->mesh and surface.
 // Shut down once on success, before the window.
 bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface);
+// Between draws, borrow a validated replacement with the same layout as
+// the initial mesh. On failure keep the old asset. As for any device loss,
+// an unrecoverable synchronization error also fails the next draw.
+[[nodiscard]] bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface);
 // Borrow the matching olivia_frame layout for this call.
 bool graphics_draw(const float *transform);
+// False when the last draw was skipped, including during a resize.
+bool graphics_presented(void);
 void graphics_shutdown(void);
 
 #ifdef OLIVIA_BENCHMARK

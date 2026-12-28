@@ -5,7 +5,7 @@ Blender, and developers edit and play a game without restarting the editor
 after each code change. Keep compilation, loading and frame times low as
 each capability lands.
 
-Tasks 004 through 007 are complete. Tasks 008 through 010 are planned.
+Tasks 004 through 008 are complete. Tasks 009 and 010 are planned.
 See the [specification](specification.md)
 for current behavior and the [task log](tasks/README.md) for verified results.
 
@@ -17,7 +17,7 @@ for current behavior and the [task log](tasks/README.md) for verified results.
 | [005](tasks/005.md) | 3D camera, depth testing and the first Blender mesh | [Orbit a static mesh exported from Blender](README.md#orbit-a-blender-mesh) and check scale, orientation and occlusion. |
 | [006](tasks/006.md) | Incremental asset compiler and optimized binary formats | [Change one of two meshes](../examples/mesh_viewer/README.md#compare-two-standalone-builds), rebuild only its binary and load it with the same standalone game without Blender. |
 | [007](tasks/007.md) | Physically based rendering (PBR), materials, textures and lighting | [Compare a reference scene](README.md#compare-pbr-in-the-game-editor-and-browser) across Vulkan and WebGPU with a fixed camera, light, exposure and color transform. |
-| 008 | Blender integration and asset hot reload | Edit a mesh or material in Blender and see the update in the running game without resetting the simulation. |
+| [008](tasks/008.md) | Blender integration and asset hot reload | [Edit a mesh or material in Blender](README.md#reload-a-blender-edit-during-play) and see the update in the running game without resetting the simulation. |
 | 009 | Persistent scenes, hierarchy and inspector | Edit properties and parent relationships, save the scene, reopen it and verify the result. |
 | 010 | Olivia preview in the Blender viewport | Compare the same scene rendered by Olivia in Blender, in the editor and in the standalone game. |
 

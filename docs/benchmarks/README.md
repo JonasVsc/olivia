@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Blender export and live asset reload](2026-12-28-reload.md)
+  measured median times from GLB publication to presentation of 150.84 ms
+  for geometry, 204.18 ms for roughness and 185.16 ms for a texture.
 - [2026-12-28 — Material preparation and Vulkan replay](2026-12-28-pbr.md)
   found less checkerboard aliasing with mipmaps for 174,776 extra
   upload bytes. The timing ranges overlapped.

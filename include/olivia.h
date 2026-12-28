@@ -19,7 +19,7 @@ typedef struct olivia_mesh {
 } olivia_mesh;
 
 // Defined by a MESH source or generated for embedded MESH_ASSET data
-// (modules, tests and Wasm). Standalone desktop assets load at startup.
+// (embedded modules, tests and Wasm). Standalone desktop assets load at startup.
 extern const olivia_mesh olivia_geometry;
 
 enum {
@@ -64,7 +64,7 @@ extern const olivia_pbr olivia_surface;
 // Read the values before the next call.
 const float *olivia_frame(double elapsed_s, input_sample input, uint32_t width, uint32_t height);
 
-enum { OLIVIA_ABI = 1, OLIVIA_MESH_ABI = 2, OLIVIA_PBR_ABI = 3 };
+enum { OLIVIA_ABI = 1, OLIVIA_MESH_ABI = 2, OLIVIA_PBR_ABI = 3, OLIVIA_ASSET_ABI = 4 };
 
 // Native development modules borrow zeroed, host-owned storage. Keep only
 // values in it. Bump layout for every incompatible change, even at equal size.
@@ -92,6 +92,14 @@ typedef struct olivia_pbr_api {
     olivia_api base;
     const olivia_pbr *surface;
 } olivia_pbr_api;
+
+// LIVE_ASSET modules return &descriptor.base for ABI 4. The host owns the
+// selected mesh and may replace it between frames without calling start.
+// Declare 16 floats for a mesh or 20 for PBR, including the eye position.
+typedef struct olivia_asset_api {
+    olivia_api base;
+    uint32_t frame_floats;
+} olivia_asset_api;
 
 typedef const olivia_api *(*olivia_query_fn)(uint32_t abi);
 

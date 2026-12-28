@@ -3,9 +3,9 @@
 enum { QUARTER = ENGINE_TICK_HZ, TURN = 4 * QUARTER, ELEVATION_LIMIT = QUARTER * 75 / 90 };
 
 #ifdef OLIVIA_PBR
-enum { FRAME_FLOATS = 20, VIEWER_ABI = OLIVIA_PBR_ABI, LAYOUT = 2 };
+enum { FRAME_FLOATS = 20, LAYOUT = 2 };
 #else
-enum { FRAME_FLOATS = 16, VIEWER_ABI = OLIVIA_MESH_ABI, LAYOUT = 1 };
+enum { FRAME_FLOATS = 16, LAYOUT = 1 };
 #endif
 
 typedef struct game {
@@ -143,18 +143,26 @@ static void start(void *storage, float x, float y) {
 }
 
 const olivia_api *olivia_query(uint32_t abi) {
-#ifdef OLIVIA_PBR
+#ifdef OLIVIA_LIVE_ASSET
+    static const olivia_asset_api api = {
+        .frame_floats = FRAME_FLOATS,
+        .base = {
+            .abi = OLIVIA_ASSET_ABI,
+#elif defined(OLIVIA_PBR)
     static const olivia_pbr_api api = {
         .surface = &olivia_surface,
+        .base = {
+            .abi = OLIVIA_PBR_ABI,
 #else
     static const olivia_mesh_api api = {
         .mesh = &olivia_geometry,
-#endif
         .base = {
-            .abi = VIEWER_ABI, .layout = LAYOUT, .size = sizeof(game), .alignment = _Alignof(game),
+            .abi = OLIVIA_MESH_ABI,
+#endif
+            .layout = LAYOUT, .size = sizeof(game), .alignment = _Alignof(game),
             .start = start, .frame = simulate,
         },
     };
-    return abi == VIEWER_ABI ? &api.base : NULL;
+    return abi == api.base.abi ? &api.base : NULL;
 }
 #endif
