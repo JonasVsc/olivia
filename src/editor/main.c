@@ -39,7 +39,7 @@ static int run(session *s, module **active, double start_s) {
             const session_result status = session_install(s, candidate->api);
             if (status == SESSION_REOPEN) {
                 reload_release(candidate);
-                fputs("Scene or geometry changed. Reopen the project to install.\n", stderr);
+                fputs("Scene or assets changed. Reopen the project to install.\n", stderr);
             } else if (status == SESSION_INVALID) {
                 reload_release(candidate);
                 fputs("Rejected module ABI, callbacks, storage or mesh. Keeping current game.\n", stderr);
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     if (session_install(&s, active->api) != SESSION_READY) {
         fputs("Invalid initial game ABI, storage or mesh.\n", stderr);
     } else if (platform_init()) {
-        if (graphics_init(session_mesh(&s))) {
+        if (graphics_init(session_mesh(&s), session_surface(&s))) {
             result = run(&s, &active, start_s);
             graphics_shutdown();
         }

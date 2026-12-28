@@ -12,24 +12,32 @@
 <output></output>
 <script type="module">
 const canvas = document.querySelector("canvas");
-const mesh = "@shader@" === "mesh";
+const pbr = "@shader@" === "pbr";
+const mesh = pbr || "@shader@" === "mesh";
 let animation;
 function fail(error) {
     cancelAnimationFrame(animation);
     document.querySelector("output").textContent = error.message || String(error);
 }
 
-function uploadMesh(device, game) {
-    const count = game.vertex_count(), indexCount = game.index_count();
-    const xyz = game.positions() >>> 0, elements = game.indices() >>> 0;
+function view(game, Type, address, count) {
+    const offset = address >>> 0, stride = Type.BYTES_PER_ELEMENT;
     const memory = game.memory.buffer;
+    if (!offset || offset % stride || offset + count * stride > memory.byteLength) {
+        throw new Error("Invalid Wasm data range.");
+    }
+    return new Type(memory, offset, count);
+}
+
+@materials@
+function uploadMesh(device, game, layout, buffer) {
+    const count = game.vertex_count(), indexCount = game.index_count();
     if (count < 1 || count > 65535 || indexCount < 1 || indexCount % 3 ||
-        !xyz || xyz % 4 || xyz + count * 12 > memory.byteLength ||
-        !elements || elements % 2 || elements + indexCount * 2 > memory.byteLength) {
+        (pbr && indexCount > 1048576)) {
         throw new Error("Invalid mesh layout.");
     }
-    const positions = new Float32Array(memory, xyz, count * 3);
-    const indices = new Uint16Array(memory, elements, indexCount);
+    const positions = view(game, Float32Array, game.positions(), count * 3);
+    const indices = view(game, Uint16Array, game.indices(), indexCount);
     if (!positions.every(Number.isFinite) || indices.some(i => i >= count)) {
         throw new Error("Invalid mesh data.");
     }
@@ -41,8 +49,11 @@ function uploadMesh(device, game) {
         buffer.unmap();
         return buffer;
     }
+    const surface = pbr ? readSurface(game, count, indexCount) : null;
     return {
         vertices: upload(positions, GPUBufferUsage.VERTEX),
+        attributes: pbr && upload(surface.attributes, GPUBufferUsage.VERTEX),
+        draws: pbr && bindMaterials(device, surface, layout, buffer, upload),
         indices: upload(indices, GPUBufferUsage.INDEX), indexCount
     };
 }
@@ -68,17 +79,24 @@ async function renderer() {
         descriptor.vertex.buffers = [{
             arrayStride: 12, attributes: [{ format: "float32x3", offset: 0, shaderLocation: 0 }]
         }];
+        if (pbr) {
+            descriptor.primitive = { cullMode: "back" };
+            descriptor.vertex.buffers.push({ arrayStride: 20, attributes: [
+                { format: "float32x3", offset: 0, shaderLocation: 1 },
+                { format: "float32x2", offset: 12, shaderLocation: 2 }
+            ] });
+        }
         descriptor.depthStencil = {
             format: "depth24plus", depthWriteEnabled: true, depthCompare: "less"
         };
     }
     const pipeline = await device.createRenderPipelineAsync(descriptor);
     const buffer = device.createBuffer({
-        size: mesh ? 64 : 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+        size: pbr ? 80 : mesh ? 64 : 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
-    const group = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: { buffer } }]
+    const layout = pipeline.getBindGroupLayout(0);
+    const group = !pbr && device.createBindGroup({
+        layout, entries: [{ binding: 0, resource: { buffer } }]
     });
     const attachment = {
         loadOp: "clear", storeOp: "store", clearValue: [0.018, 0.026, 0.055, 1]
@@ -112,11 +130,19 @@ async function renderer() {
         const encoder = device.createCommandEncoder();
         const pass = encoder.beginRenderPass(passInfo);
         pass.setPipeline(pipeline);
-        pass.setBindGroup(0, group);
+        if (!pbr) pass.setBindGroup(0, group);
         if (geometry) {
             pass.setVertexBuffer(0, geometry.vertices);
             pass.setIndexBuffer(geometry.indices, "uint16");
-            pass.drawIndexed(geometry.indexCount);
+            if (pbr) {
+                pass.setVertexBuffer(1, geometry.attributes);
+                for (const draw of geometry.draws) {
+                    pass.setBindGroup(0, draw.group);
+                    pass.drawIndexed(draw.count, 1, draw.first);
+                }
+            } else {
+                pass.drawIndexed(geometry.indexCount);
+            }
         } else {
             pass.draw(3);
         }
@@ -124,20 +150,20 @@ async function renderer() {
         commands[0] = encoder.finish();
         device.queue.submit(commands);
     }
-    return { device, draw };
+    return { device, layout, buffer, draw };
 }
 
 async function run() {
-    const [{ device, draw }, { instance }] = await Promise.all([
+    const [{ device, layout, buffer, draw }, { instance }] = await Promise.all([
         renderer(), WebAssembly.instantiateStreaming(fetch("olivia.wasm"))
     ]);
-    const { frame, memory } = instance.exports;
-    if (mesh !== Boolean(instance.exports.positions)) {
+    const { frame, positions, normal_uv } = instance.exports;
+    if (mesh !== Boolean(positions) || pbr !== Boolean(normal_uv)) {
         throw new Error("The page and Wasm file use different scene layouts.");
     }
-    const geometry = mesh ? uploadMesh(device, instance.exports) : null;
+    const geometry = mesh ? uploadMesh(device, instance.exports, layout, buffer) : null;
     const offset = frame(0, 0, 0, canvas.width, canvas.height);
-    const transform = new Float32Array(memory.buffer, offset >>> 0, mesh ? 16 : 4);
+    const transform = view(instance.exports, Float32Array, offset, pbr ? 20 : mesh ? 16 : 4);
     const keys = new Map([
         ["ArrowLeft", 1], ["ArrowRight", 2], ["ArrowUp", 4], ["ArrowDown", 8],
         ["KeyA", 16], ["KeyD", 32], ["KeyW", 64], ["KeyS", 128]

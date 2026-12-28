@@ -9,19 +9,22 @@ static void reset(session *s) {
     s->api->start(s->state, s->x, s->y);
 }
 
+const olivia_pbr *session_surface(const session *s) {
+    return s->api && s->api->abi == OLIVIA_PBR_ABI ?
+           ((const olivia_pbr_api *)s->api)->surface : NULL;
+}
+
 const olivia_mesh *session_mesh(const session *s) {
+    const olivia_pbr *surface = session_surface(s);
+    if (surface) {
+        return &surface->mesh;
+    }
     return s->api && s->api->abi == OLIVIA_MESH_ABI ?
            ((const olivia_mesh_api *)s->api)->mesh : NULL;
 }
 
-static bool same_mesh(const olivia_mesh *a, const olivia_mesh *b) {
-    return a->vertex_count == b->vertex_count && a->index_count == b->index_count &&
-           !memcmp(a->positions, b->positions, a->vertex_count * 3 * sizeof(float)) &&
-           !memcmp(a->indices, b->indices, a->index_count * sizeof(uint16_t));
-}
-
 session_result session_install(session *s, const olivia_api *api) {
-    if (!api || (api->abi != OLIVIA_ABI && api->abi != OLIVIA_MESH_ABI) ||
+    if (!api || (api->abi != OLIVIA_ABI && api->abi != OLIVIA_MESH_ABI && api->abi != OLIVIA_PBR_ABI) ||
         !api->layout || !api->start || !api->frame ||
         !api->size || api->size > 16 * 1024 * 1024 || !api->alignment ||
         api->alignment > _Alignof(double) || (api->alignment & (api->alignment - 1)) ||
@@ -31,13 +34,21 @@ session_result session_install(session *s, const olivia_api *api) {
     if (s->api && s->api->abi != api->abi) {
         return SESSION_REOPEN;
     }
-    if (api->abi == OLIVIA_MESH_ABI) {
+    // Compare while both modules are loaded. The renderer owns its copy.
+    if (api->abi == OLIVIA_PBR_ABI) {
+        const olivia_pbr *surface = ((const olivia_pbr_api *)api)->surface;
+        if (api->size < 20 * sizeof(float) || !graphics_valid_pbr(surface)) {
+            return SESSION_INVALID;
+        }
+        if (s->api && !graphics_same_pbr(session_surface(s), surface)) {
+            return SESSION_REOPEN;
+        }
+    } else if (api->abi == OLIVIA_MESH_ABI) {
         const olivia_mesh *mesh = ((const olivia_mesh_api *)api)->mesh;
         if (!graphics_valid_mesh(mesh)) {
             return SESSION_INVALID;
         }
-        // Compare while both modules are loaded. The renderer owns its copy.
-        if (s->api && !same_mesh(session_mesh(s), mesh)) {
+        if (s->api && !graphics_same_mesh(session_mesh(s), mesh)) {
             return SESSION_REOPEN;
         }
     }
@@ -84,7 +95,7 @@ const float *session_frame(session *s, viewport_input mouse, input_sample keys,
 
     const input_sample idle = {0};
     const float *t = s->api->frame(s->state, 0, idle, width, height);
-    if (s->api->abi == OLIVIA_MESH_ABI || !width || !height || mouse.toggle) {
+    if (s->api->abi != OLIVIA_ABI || !width || !height || mouse.toggle) {
         return t;
     }
     if (mouse.pressed) {

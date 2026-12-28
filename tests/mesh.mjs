@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
+import { texture } from "../tools/png.mjs";
 
 const tool = fileURLToPath(new URL("../tools/mesh.mjs", import.meta.url));
 const marker = readFileSync(process.argv[2]);
-const end = 20 + marker.readUInt32LE(12);
-const payload = marker.subarray(end + 8);
+const reference = readFileSync(join(dirname(process.argv[2]), "reference.glb"));
+const payload = marker.subarray(28 + marker.readUInt32LE(12));
 const directory = mkdtempSync(join(process.cwd(), "mesh-"));
 const input = join(directory, "input");
 const binary = join(directory, "assets", "marker.omesh");
@@ -21,15 +23,16 @@ function run(target, file, output, error) {
 }
 
 // Change one part of the export while keeping the enclosing chunk lengths valid.
-function glb(change) {
-    const doc = JSON.parse(marker.subarray(20, end).toString());
-    const bytes = Buffer.from(payload);
+function glb(change, model = marker) {
+    const end = 20 + model.readUInt32LE(12);
+    const doc = JSON.parse(model.subarray(20, end).toString());
+    const bytes = Buffer.from(model.subarray(end + 8));
     change(doc, bytes);
     const json = Buffer.from(JSON.stringify(doc));
     const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4, 0x20);
     json.copy(padded);
     const length = Math.ceil(doc.buffers[0].byteLength / 4) * 4;
-    const file = Buffer.concat([marker.subarray(0, 20), padded, marker.subarray(end, end + 8),
+    const file = Buffer.concat([model.subarray(0, 20), padded, model.subarray(end, end + 8),
                                 bytes.subarray(0, length)]);
     file.writeUInt32LE(file.length, 8);
     file.writeUInt32LE(padded.length, 12);
@@ -45,6 +48,113 @@ function unchanged(output) {
         assert.deepEqual(readFileSync(output), bytes);
         assert.equal(statSync(output, { bigint: true }).mtimeNs, time);
     };
+}
+
+function checkPbr() {
+    writeFileSync(input, reference);
+    run("desktop-pbr", input, binary);
+    const mesh = readFileSync(binary);
+    const words = (offset, length) => Array.from({ length }, (_, i) => mesh.readUInt32LE(offset + i * 4));
+    const pixel = offset => [...mesh.subarray(offset, offset + 4)];
+    assert.deepEqual(words(4, 6), [2, 2, 6433, 35718, 4, 2]);
+    const draws = 28 + 6433 * 32, maps = draws + 4 * 40, data = maps + 2 * 20;
+    const bytes = 349532;
+    assert.equal(mesh.length, data + 2 * bytes + 35718 * 2);
+    assert.deepEqual(words(draws, 4), [0, 6, 0, 1]);
+    assert.deepEqual(words(draws + 40, 4), [6, 11904, 0xffffffff, 0xffffffff]);
+    assert.equal(mesh.readFloatLE(draws + 40 + 32), 0);
+    assert.equal(mesh.readFloatLE(draws + 80 + 36), 0.25);
+    assert.equal(mesh.readFloatLE(draws + 120 + 36), 0.75);
+    assert.deepEqual(words(maps, 10), [512, 128, 10, 1, bytes, 512, 128, 10, 0, bytes]);
+    assert.deepEqual(pixel(data), [255, 72, 72, 255]);
+    assert.deepEqual(pixel(data + 4 * (512 * 64 + 192)), [128, 128, 128, 255]);
+    assert.deepEqual(pixel(data + bytes), [255, 160, 32, 255]);
+    // A black and white checker becomes sRGB 188. The green and blue
+    // channels of the data map average as linear values, including 1D mips.
+    assert.deepEqual(pixel(data + 512 * 128 * 4 + 256 * 56 * 4), [188, 188, 188, 255]);
+    assert.deepEqual(pixel(data + 2 * bytes - 4), [255, 128, 80, 255]);
+    const checkBinary = unchanged(binary);
+    run("web-pbr", input, binary);
+    checkBinary();
+    run("c", binary, source);
+    assert.match(readFileSync(source, "utf8"), /const olivia_pbr olivia_surface/);
+    const checkSource = unchanged(source);
+
+    function reject(change, error) {
+        writeFileSync(input, glb(change, reference));
+        run("desktop-pbr", input, binary, error);
+        checkBinary();
+    }
+    reject(doc => delete doc.meshes[0].primitives[0].material, /material reference/);
+    reject(doc => doc.materials[2].normalTexture = { index: 0 }, /Polished copper.*normalTexture/);
+    reject(doc => doc.materials[1].pbrMetallicRoughness.roughnessFactor = 1.1, /Ceramic.*roughness/);
+    reject(doc => doc.materials[0].pbrMetallicRoughness.baseColorTexture.index = -1, /Chart.*texture reference/);
+    reject(doc => doc.samplers[0].wrapS = 33071, /Chart.*wrapping/);
+    reject((doc, bin) => bin[doc.bufferViews[4].byteOffset + 50] ^= 1, /Chart.*CRC/);
+    reject((doc, bin) => {
+        const image = bin.subarray(doc.bufferViews[4].byteOffset);
+        image.writeUInt32BE(4096, 16);
+        image.writeUInt32BE(crc32(image.subarray(12, 29)), 29);
+    }, /Chart.*dimensions/);
+    reject((doc, bin) => bin.writeFloatLE(0, 56), /unit normal/);
+    reject((doc, bin) => bin.writeFloatLE(Infinity, 96), /texture coordinates/);
+    // A chart index cannot address the first sphere before rebasing.
+    reject((doc, bin) => bin.writeUInt16LE(4, 128), /out of range/);
+
+    for (const [offset, value, error] of [[draws, 3, /draw range/], [draws + 8, 1, /draw texture/],
+                                          [draws + 32, 0x7fc00000, /roughness/], [maps + 8, 9, /mip/],
+                                          [maps + 16, bytes - 4, /mip/]]) {
+        const invalid = Buffer.from(mesh);
+        invalid.writeUInt32LE(value, offset);
+        writeFileSync(input, invalid);
+        run("c", input, source, error);
+        checkSource();
+    }
+    writeFileSync(input, mesh.subarray(0, -4));
+    run("c", input, source, /mip/);
+    checkSource();
+
+    writeFileSync(input, glb(doc => {
+        doc.meshes[0].primitives[1].material = 0;
+    }, reference));
+    run("desktop-pbr", input, binary);
+    assert.equal(readFileSync(binary).readUInt32LE(24), 2, "Repeated materials should share textures");
+    writeFileSync(input, glb(doc => {
+        doc.materials[0] = {};
+    }, reference));
+    run("desktop-pbr", input, binary);
+    run("c", binary, source);
+    assert.match(readFileSync(source, "utf8"), /\.textures = NULL/);
+}
+
+function checkPng() {
+    function chunk(tag, data) {
+        const result = Buffer.alloc(data.length + 12);
+        result.writeUInt32BE(data.length);
+        result.write(tag, 4);
+        data.copy(result, 8);
+        result.writeUInt32BE(crc32(result.subarray(4, -4)), result.length - 4);
+        return result;
+    }
+    function png(raw, metadata = []) {
+        return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"),
+                              chunk("IHDR", Buffer.from("00000002000000040806000000", "hex")),
+                              ...metadata, chunk("IDAT", deflateSync(Buffer.from(raw))),
+                              chunk("IEND", Buffer.alloc(0))]);
+    }
+    // Four RGBA rows filtered with Sub, Up, Average and Paeth.
+    const raw = [1, 10, 20, 30, 40, 10, 10, 10, 10,
+                 2, 10, 10, 10, 10, 10, 10, 10, 10,
+                 3, 20, 20, 20, 20, 10, 10, 10, 10,
+                 4, 10, 10, 10, 10, 10, 10, 10, 10];
+    const { pixels } = texture(png(raw), 0, 44);
+    assert.deepEqual(texture(png(raw, [chunk("sRGB", Buffer.of(3))]), 0, 44).pixels, pixels);
+    assert.throws(() => texture(png(raw, [chunk("FAKE", Buffer.of(0))]), 0, 44), /Unsupported PNG chunk/);
+    assert.deepEqual([...pixels.subarray(16, 32)], [30, 35, 40, 45, 40, 47, 55, 62,
+                                                    40, 45, 50, 55, 50, 57, 65, 72]);
+    assert.throws(() => texture(png(raw), 0, 43), /budget/);
+    assert.throws(() => texture(png([...raw, 0]), 0, 44), { code: "ERR_BUFFER_TOO_LARGE" });
+    assert.throws(() => texture(png(raw.slice(0, -1)), 0, 44), /stream/);
 }
 
 try {
@@ -93,7 +203,7 @@ try {
         run("c", input, source, error);
         checkSource();
     }
-    for (const [offset, value, error] of [[0, 0, /header/], [4, 2, /version/], [8, 0, /layout/],
+    for (const [offset, value, error] of [[0, 0, /header/], [4, 3, /version/], [8, 0, /layout/],
                                           [12, 0, /vertex count/], [16, 1, /index count/],
                                           [20, 0x7f800000, /Non-finite/], [476, 38, /out of range/]]) {
         const invalid = Buffer.from(mesh);
@@ -115,6 +225,8 @@ try {
     assert.equal(shorter.readUInt32LE(16), 201);
     assert.deepEqual(shorter.subarray(20), payload.subarray(0, -6));
     run("c", binary, source);
+    checkPng();
+    checkPbr();
 } finally {
     rmSync(directory, { recursive: true, force: true });
 }

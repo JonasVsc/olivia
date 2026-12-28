@@ -22,12 +22,49 @@ typedef struct olivia_mesh {
 // (modules, tests and Wasm). Standalone desktop assets load at startup.
 extern const olivia_mesh olivia_geometry;
 
+enum {
+    OLIVIA_MAX_DRAWS = 256, OLIVIA_MAX_TEXTURES = 256,
+    OLIVIA_MAX_DIMENSION = 2048, OLIVIA_MAX_TEXEL_BYTES = 32 * 1024 * 1024,
+    OLIVIA_MAX_INDICES = 1048576,
+};
+
+// Cover the index array in order with nonempty triangle ranges. Use
+// zero-based texture indices or UINT32_MAX for white. Factors are linear
+// in [0,1], alpha 1. Multiply roughness by green and metallic by blue.
+typedef struct olivia_draw {
+    uint32_t first_index, index_count, base_texture, mr_texture;
+    float base_color[4], metallic, roughness;
+} olivia_draw;
+
+// Packed RGBA8 rows, top first, power-of-two dimensions. Supply level
+// zero alone or every level down to 1x1, largest first. Use srgb = 1
+// for base color and 0 for data. The byte limit covers all textures.
+typedef struct olivia_texture {
+    uint32_t width, height, levels, srgb, size_bytes;
+    const uint8_t *pixels;
+} olivia_texture;
+
+// Same immutable lifetime as olivia_mesh. Provide a unit normal (xyz)
+// and UV (upper-left origin) per vertex, at least one draw, and zero
+// or more textures. The limits above apply to this layout only.
+typedef struct olivia_pbr {
+    olivia_mesh mesh;
+    const float *normal_uv;
+    const olivia_draw *draws;
+    const olivia_texture *textures;
+    uint32_t draw_count, texture_count;
+} olivia_pbr;
+
+// Embedded PBR assets define this symbol in place of olivia_geometry.
+extern const olivia_pbr olivia_surface;
+
 // Distribution entry point. Keep the address stable. Return four floats
-// (triangle center and half-extents) or sixteen (mesh view-projection in
-// row order, depth 0..1). Read the values before the next call.
+// (triangle center and half-extents), sixteen (mesh view-projection in
+// row order, depth 0..1) or twenty (PBR adds world-space eye xyz and 1).
+// Read the values before the next call.
 const float *olivia_frame(double elapsed_s, input_sample input, uint32_t width, uint32_t height);
 
-enum { OLIVIA_ABI = 1, OLIVIA_MESH_ABI = 2 };
+enum { OLIVIA_ABI = 1, OLIVIA_MESH_ABI = 2, OLIVIA_PBR_ABI = 3 };
 
 // Native development modules borrow zeroed, host-owned storage. Keep only
 // values in it. Bump layout for every incompatible change, even at equal size.
@@ -45,11 +82,16 @@ typedef struct olivia_api {
                           uint32_t width, uint32_t height);
 } olivia_api;
 
-// ABI 2 returns &descriptor.base. ABI 1 returns just an olivia_api.
+// ABIs 2 and 3 return &descriptor.base. ABI 1 returns just an olivia_api.
 typedef struct olivia_mesh_api {
     olivia_api base;
     const olivia_mesh *mesh;
 } olivia_mesh_api;
+
+typedef struct olivia_pbr_api {
+    olivia_api base;
+    const olivia_pbr *surface;
+} olivia_pbr_api;
 
 typedef const olivia_api *(*olivia_query_fn)(uint32_t abi);
 

@@ -29,7 +29,15 @@ static void hold(unsigned mask, int ticks) {
 int main(void) {
     const input_sample idle = {0};
     const float *t = olivia_frame(0, idle, 960, 540);
+#ifdef OLIVIA_PBR
+    float initial[20];
+    check("initial eye x", t[16], 0);
+    check("initial eye y", t[17], 0);
+    check("initial eye z", t[18], 1.75);
+    check("eye point", t[19], 1);
+#else
     float initial[16];
+#endif
     memcpy(initial, t, sizeof initial);
     check("center x", project(t, 0, 0, 0, 0), 0);
     check("center y", project(t, 1, 0, 0, 0), 0);
@@ -44,6 +52,10 @@ int main(void) {
 
     hold(INPUT_RIGHT, 120);
     check("quarter turn looks toward -X", t[12], -1);
+#ifdef OLIVIA_PBR
+    check("side eye x", t[16], 1.75);
+    check("side eye z", t[18], 0);
+#endif
     check("side right points toward -Z", t[2], -0.97427858);
     check("side near depth", project(t, 2, 1.65, 0, 0), 0);
     hold(INPUT_RIGHT, 120);
@@ -54,6 +66,9 @@ int main(void) {
     check("full turn", memcmp(t, initial, sizeof initial), 0);
     hold(INPUT_UP, 130);
     check("upper stop", t[13], -0.96592583);
+#ifdef OLIVIA_PBR
+    check("elevated eye y", t[17], 1.6903702);
+#endif
     check("above has positive up", t[5], 0.44828774);
     hold(INPUT_DOWN, 230);
     check("lower stop", t[13], 0.96592583);

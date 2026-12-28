@@ -4,9 +4,10 @@
 #include "olivia.h"
 #include <stdio.h>
 
-// The mesh borrows both arrays from storage. Free storage after upload.
+// All arrays borrow storage. Free it after upload. Version 1 sets only
+// surface.mesh and leaves surface.draw_count at zero.
 typedef struct mesh_file {
-    olivia_mesh mesh;
+    olivia_pbr surface;
     void *storage;
 } mesh_file;
 

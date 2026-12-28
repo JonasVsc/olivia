@@ -8,17 +8,33 @@
 #include "../platform/platform.h"
 #include "../platform/surface.h"
 #include "mesh_spv.h"
+#include "pbr_spv.h"
 #include "triangle_spv.h"
 
 enum { FRAME_COUNT = 2 };
+
+typedef struct buffer {
+    VkBuffer handle;
+    VkDeviceMemory memory;
+} buffer;
+
+typedef struct image {
+    VkImage handle;
+    VkDeviceMemory memory;
+    VkImageView view;
+} image;
+
+typedef struct draw {
+    VkDescriptorSet textures;
+    uint32_t first_index, index_count;
+    float material[8];
+} draw;
 
 typedef struct frame {
     VkCommandBuffer commands;
     VkFence done;
     VkSemaphore acquired;
-    VkImage depth;
-    VkDeviceMemory depth_memory;
-    VkImageView depth_view;
+    image depth;
 } frame;
 
 typedef struct target {
@@ -39,11 +55,19 @@ static struct renderer {
     uint32_t next_frame;
     VkPipelineLayout layout;
     VkPipeline pipeline;
+    VkShaderStageFlags stages;
     uint32_t transform_bytes;
-    VkBuffer geometry;
-    VkDeviceMemory geometry_memory;
+    buffer geometry, staging;
+    VkDeviceSize normal_offset;
     VkDeviceSize index_offset;
     uint32_t index_count;
+    VkSampler sampler;
+    VkDescriptorSetLayout texture_layout;
+    VkDescriptorPool descriptors;
+    image *textures;
+    uint32_t texture_count;
+    draw *draws;
+    uint32_t draw_count;
     VkFormat depth_format;
     VkFormat format;
     VkSwapchainKHR swapchain;
@@ -270,51 +294,70 @@ static bool allocate_memory(VkMemoryRequirements requirements, VkMemoryPropertyF
     return false;
 }
 
-static bool upload_mesh(const olivia_mesh *mesh) {
-    // Use one immutable allocation for both bindings. Each xyz tuple
-    // occupies 12 bytes, so the first index is already 16-bit aligned.
-    gpu.index_offset = (VkDeviceSize)mesh->vertex_count * 3 * sizeof(float);
+static void destroy_buffer(buffer *b) {
+    vkDestroyBuffer(gpu.device, b->handle, NULL);
+    vkFreeMemory(gpu.device, b->memory, NULL);
+    *b = (buffer){0};
+}
+
+static bool map_buffer(buffer *b, VkDeviceSize bytes, VkBufferUsageFlags usage, void **data) {
+    const VkBufferCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = bytes,
+        .usage = usage,
+    };
+    CREATE(b->handle, vkCreateBuffer, gpu.device, &info);
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(gpu.device, b->handle, &requirements);
+    const VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    return allocate_memory(requirements, flags, &b->memory) &&
+           success(vkBindBufferMemory(gpu.device, b->handle, b->memory, 0), "bind buffer") &&
+           success(vkMapMemory(gpu.device, b->memory, 0, bytes, 0, data), "map buffer");
+}
+
+static bool upload_mesh(const olivia_mesh *mesh, const olivia_pbr *surface) {
+    // Pack xyz, optional normal/UV and indices in one immutable allocation.
+    gpu.normal_offset = (VkDeviceSize)mesh->vertex_count * 3 * sizeof(float);
+    const size_t attributes = surface ? mesh->vertex_count * 5 * sizeof(float) : 0;
+    gpu.index_offset = gpu.normal_offset + attributes;
     const VkDeviceSize index_bytes = (VkDeviceSize)mesh->index_count * sizeof(uint16_t);
     if (gpu.index_offset + index_bytes > SIZE_MAX) {
         return false;
     }
-    const VkBufferCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = gpu.index_offset + index_bytes,
-        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
-    };
-    CREATE(gpu.geometry, vkCreateBuffer, gpu.device, &info);
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(gpu.device, gpu.geometry, &requirements);
-    const VkMemoryPropertyFlags flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    if (!allocate_memory(requirements, flags, &gpu.geometry_memory) ||
-        !success(vkBindBufferMemory(gpu.device, gpu.geometry, gpu.geometry_memory, 0), "bind mesh")) {
-        return false;
-    }
     void *data;
-    if (!success(vkMapMemory(gpu.device, gpu.geometry_memory, 0, info.size, 0, &data), "map mesh")) {
+    if (!map_buffer(&gpu.geometry, gpu.index_offset + index_bytes,
+                    VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, &data)) {
         return false;
     }
-    memcpy(data, mesh->positions, (size_t)gpu.index_offset);
+    memcpy(data, mesh->positions, (size_t)gpu.normal_offset);
+    if (surface) {
+        memcpy((char *)data + gpu.normal_offset, surface->normal_uv, attributes);
+    }
     memcpy((char *)data + gpu.index_offset, mesh->indices, (size_t)index_bytes);
-    vkUnmapMemory(gpu.device, gpu.geometry_memory);
+    vkUnmapMemory(gpu.device, gpu.geometry.memory);
     return true;
 }
 
 static bool create_pipeline(void) {
     const bool indexed = gpu.index_count != 0;
-    const VkPushConstantRange transform = {VK_SHADER_STAGE_VERTEX_BIT, 0, gpu.transform_bytes};
+    const bool pbr = gpu.draw_count != 0;
+    const VkPushConstantRange constants = {
+        .stageFlags = gpu.stages,
+        .size = gpu.transform_bytes + (pbr ? sizeof(gpu.draws->material) : 0),
+    };
     const VkPipelineLayoutCreateInfo layout = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = pbr,
+        .pSetLayouts = &gpu.texture_layout,
         .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &transform,
+        .pPushConstantRanges = &constants,
     };
     CREATE(gpu.layout, vkCreatePipelineLayout, gpu.device, &layout);
     const VkShaderModuleCreateInfo module = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = indexed ? sizeof(mesh_spv) : sizeof(triangle_spv),
-        .pCode = indexed ? mesh_spv : triangle_spv,
+        .codeSize = pbr ? sizeof(pbr_spv) : indexed ? sizeof(mesh_spv) : sizeof(triangle_spv),
+        .pCode = pbr ? pbr_spv : indexed ? mesh_spv : triangle_spv,
     };
     VkShaderModule shader;
     CREATE(shader, vkCreateShaderModule, gpu.device, &module);
@@ -335,6 +378,15 @@ static bool create_pipeline(void) {
         .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
+    const VkVertexInputBindingDescription bindings[] = {
+        {0, 3 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX},
+        {1, 5 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX},
+    };
+    const VkVertexInputAttributeDescription attributes[] = {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+        {1, 1, VK_FORMAT_R32G32B32_SFLOAT, 0},
+        {2, 1, VK_FORMAT_R32G32_SFLOAT, 3 * sizeof(float)},
+    };
     const VkGraphicsPipelineCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .pNext = &rendering,
@@ -342,14 +394,10 @@ static bool create_pipeline(void) {
         .pStages = stages,
         .pVertexInputState = &(VkPipelineVertexInputStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-            .vertexBindingDescriptionCount = indexed,
-            .pVertexBindingDescriptions = &(VkVertexInputBindingDescription){
-                .stride = 3 * sizeof(float), .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
-            },
-            .vertexAttributeDescriptionCount = indexed,
-            .pVertexAttributeDescriptions = &(VkVertexInputAttributeDescription){
-                .format = VK_FORMAT_R32G32B32_SFLOAT,
-            },
+            .vertexBindingDescriptionCount = pbr ? 2 : indexed,
+            .pVertexBindingDescriptions = bindings,
+            .vertexAttributeDescriptionCount = pbr ? 3 : indexed,
+            .pVertexAttributeDescriptions = attributes,
         },
         .pInputAssemblyState = &(VkPipelineInputAssemblyStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -361,6 +409,8 @@ static bool create_pipeline(void) {
         },
         .pRasterizationState = &(VkPipelineRasterizationStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+            .cullMode = pbr ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE,
+            .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
             .lineWidth = 1.0f,
         },
         .pMultisampleState = &(VkPipelineMultisampleStateCreateInfo){
@@ -389,15 +439,16 @@ static bool create_pipeline(void) {
     return success(result, "create graphics pipeline");
 }
 
+static void destroy_image(image *img) {
+    vkDestroyImageView(gpu.device, img->view, NULL);
+    vkDestroyImage(gpu.device, img->handle, NULL);
+    vkFreeMemory(gpu.device, img->memory, NULL);
+    *img = (image){0};
+}
+
 static void destroy_swapchain(void) {
     for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
-        frame *slot = &gpu.frames[i];
-        vkDestroyImageView(gpu.device, slot->depth_view, NULL);
-        vkDestroyImage(gpu.device, slot->depth, NULL);
-        vkFreeMemory(gpu.device, slot->depth_memory, NULL);
-        slot->depth_view = VK_NULL_HANDLE;
-        slot->depth = VK_NULL_HANDLE;
-        slot->depth_memory = VK_NULL_HANDLE;
+        destroy_image(&gpu.frames[i].depth);
     }
     for (uint32_t i = 0; i < gpu.image_count; ++i) {
         vkDestroyImageView(gpu.device, gpu.targets[i].view, NULL);
@@ -420,33 +471,213 @@ static const VkImageSubresourceRange depth = {
     .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = 1,
 };
 
-static bool create_depth(frame *slot) {
+static bool create_image(image *img, VkFormat format, VkExtent2D extent, uint32_t levels,
+                         VkImageUsageFlags usage, VkImageAspectFlags aspect) {
     const VkImageCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,
-        .format = gpu.depth_format,
-        .extent = {gpu.extent.width, gpu.extent.height, 1},
-        .mipLevels = 1,
+        .format = format,
+        .extent = {extent.width, extent.height, 1},
+        .mipLevels = levels,
         .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .usage = usage,
     };
-    CREATE(slot->depth, vkCreateImage, gpu.device, &info);
+    CREATE(img->handle, vkCreateImage, gpu.device, &info);
     VkMemoryRequirements requirements;
-    vkGetImageMemoryRequirements(gpu.device, slot->depth, &requirements);
-    if (!allocate_memory(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &slot->depth_memory) ||
-        !success(vkBindImageMemory(gpu.device, slot->depth, slot->depth_memory, 0), "bind depth")) {
+    vkGetImageMemoryRequirements(gpu.device, img->handle, &requirements);
+    if (!allocate_memory(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &img->memory) ||
+        !success(vkBindImageMemory(gpu.device, img->handle, img->memory, 0), "bind image")) {
         return false;
     }
     const VkImageViewCreateInfo view = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-        .image = slot->depth,
+        .image = img->handle,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
-        .format = gpu.depth_format,
-        .subresourceRange = depth,
+        .format = format,
+        .subresourceRange = {.aspectMask = aspect, .levelCount = levels, .layerCount = 1},
     };
-    CREATE(slot->depth_view, vkCreateImageView, gpu.device, &view);
+    CREATE(img->view, vkCreateImageView, gpu.device, &view);
+    return true;
+}
+
+static void copy_texture(VkCommandBuffer cmd, VkBuffer staging, VkDeviceSize offset,
+                         VkImage dst, const olivia_texture *src) {
+    VkImageMemoryBarrier2 barrier = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+        .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = dst,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = src->levels, .layerCount = 1,
+        },
+    };
+    const VkDependencyInfo dependency = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+        .imageMemoryBarrierCount = 1,
+        .pImageMemoryBarriers = &barrier,
+    };
+    vkCmdPipelineBarrier2(cmd, &dependency);
+    uint32_t w = src->width, h = src->height;
+    for (uint32_t level = 0; level < src->levels; ++level) {
+        const VkBufferImageCopy copy = {
+            .bufferOffset = offset,
+            .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1},
+            .imageExtent = {w, h, 1},
+        };
+        vkCmdCopyBufferToImage(cmd, staging, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        offset += w * h * 4;
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+    }
+    barrier.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    vkCmdPipelineBarrier2(cmd, &dependency);
+}
+
+static bool upload_textures(const olivia_pbr *surface) {
+    // The last image supplies missing maps. White works in either color space.
+    const uint8_t pixel[] = {255, 255, 255, 255};
+    const olivia_texture white = {
+        .width = 1, .height = 1, .levels = 1, .size_bytes = sizeof pixel, .pixels = pixel,
+    };
+    gpu.textures = calloc(surface->texture_count + 1, sizeof(*gpu.textures));
+    if (!gpu.textures) {
+        return false;
+    }
+    gpu.texture_count = surface->texture_count + 1;
+    size_t bytes = 0;
+    for (uint32_t i = 0; i < gpu.texture_count; ++i) {
+        const olivia_texture *src = i < surface->texture_count ? &surface->textures[i] : &white;
+        const VkFormat format = src->srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+        const VkExtent2D extent = {src->width, src->height};
+        if (!create_image(&gpu.textures[i], format, extent, src->levels,
+                          VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                          VK_IMAGE_ASPECT_COLOR_BIT)) {
+            return false;
+        }
+        bytes += src->size_bytes;
+    }
+
+    // Submit once before the frame loop. Reuse slot zero after the copy completes.
+    const VkCommandBuffer cmd = gpu.frames[0].commands;
+    const VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    void *data;
+    if (!success(vkBeginCommandBuffer(cmd, &begin), "begin upload") ||
+        !map_buffer(&gpu.staging, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &data)) {
+        return false;
+    }
+    size_t offset = 0;
+    for (uint32_t i = 0; i < gpu.texture_count; ++i) {
+        const olivia_texture *src = i < surface->texture_count ? &surface->textures[i] : &white;
+        memcpy((char *)data + offset, src->pixels, src->size_bytes);
+        copy_texture(cmd, gpu.staging.handle, offset, gpu.textures[i].handle, src);
+        offset += src->size_bytes;
+    }
+    vkUnmapMemory(gpu.device, gpu.staging.memory);
+    const VkSubmitInfo submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &cmd,
+    };
+    if (!success(vkEndCommandBuffer(cmd), "end upload") ||
+        !success(vkQueueSubmit(gpu.queue, 1, &submit, VK_NULL_HANDLE), "submit upload") ||
+        !success(vkQueueWaitIdle(gpu.queue), "wait for upload")) {
+        return false;
+    }
+    destroy_buffer(&gpu.staging);
+    return true;
+}
+
+static VkDescriptorImageInfo texture_info(uint32_t index) {
+    const uint32_t i = index == UINT32_MAX ? gpu.texture_count - 1 : index;
+    return (VkDescriptorImageInfo){
+        .imageView = gpu.textures[i].view,
+        .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+    };
+}
+
+static bool create_draws(const olivia_pbr *surface) {
+    const VkSamplerCreateInfo sampler = {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .maxLod = VK_LOD_CLAMP_NONE,
+    };
+    CREATE(gpu.sampler, vkCreateSampler, gpu.device, &sampler);
+    const VkDescriptorSetLayoutBinding bindings[] = {
+        {2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL},
+        {3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL},
+        {4, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, &gpu.sampler},
+    };
+    const VkDescriptorSetLayoutCreateInfo layout = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 3,
+        .pBindings = bindings,
+    };
+    CREATE(gpu.texture_layout, vkCreateDescriptorSetLayout, gpu.device, &layout);
+    const VkDescriptorPoolSize sizes[] = {
+        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 2 * gpu.draw_count},
+        {VK_DESCRIPTOR_TYPE_SAMPLER, gpu.draw_count},
+    };
+    const VkDescriptorPoolCreateInfo pool = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = gpu.draw_count,
+        .poolSizeCount = 2,
+        .pPoolSizes = sizes,
+    };
+    CREATE(gpu.descriptors, vkCreateDescriptorPool, gpu.device, &pool);
+    const VkDescriptorSetAllocateInfo allocate = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = gpu.descriptors,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &gpu.texture_layout,
+    };
+    gpu.draws = calloc(gpu.draw_count, sizeof(*gpu.draws));
+    if (!gpu.draws) {
+        return false;
+    }
+    for (uint32_t i = 0; i < gpu.draw_count; ++i) {
+        const olivia_draw *src = &surface->draws[i];
+        draw *dst = &gpu.draws[i];
+        dst->first_index = src->first_index;
+        dst->index_count = src->index_count;
+        memcpy(dst->material, src->base_color, sizeof src->base_color);
+        dst->material[4] = src->metallic;
+        dst->material[5] = src->roughness;
+        if (!success(vkAllocateDescriptorSets(gpu.device, &allocate, &dst->textures), "allocate set")) {
+            return false;
+        }
+        // Consecutive bindings 2 and 3 share descriptor type and stage flags.
+        const VkDescriptorImageInfo images[] = {
+            texture_info(src->base_texture), texture_info(src->mr_texture),
+        };
+        const VkWriteDescriptorSet write = {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstSet = dst->textures,
+            .dstBinding = 2,
+            .descriptorCount = 2,
+            .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .pImageInfo = images,
+        };
+        vkUpdateDescriptorSets(gpu.device, 1, &write, 0, NULL);
+    }
     return true;
 }
 
@@ -514,7 +745,8 @@ static bool create_swapchain(void) {
     }
     if (gpu.index_count) {
         for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
-            if (!create_depth(&gpu.frames[i])) {
+            if (!create_image(&gpu.frames[i].depth, gpu.depth_format, gpu.extent, 1,
+                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) {
                 return false;
             }
         }
@@ -522,12 +754,16 @@ static bool create_swapchain(void) {
     return true;
 }
 
-bool graphics_init(const olivia_mesh *mesh) {
+bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface) {
     uint32_t family;
     gpu.index_count = mesh ? mesh->index_count : 0;
-    gpu.transform_bytes = mesh ? 16 * sizeof(float) : 4 * sizeof(float);
+    gpu.draw_count = surface ? surface->draw_count : 0;
+    gpu.stages = VK_SHADER_STAGE_VERTEX_BIT | (surface ? VK_SHADER_STAGE_FRAGMENT_BIT : 0);
+    gpu.transform_bytes = (surface ? 20 : mesh ? 16 : 4) * sizeof(float);
     if (!create_instance() || !select_device(&family) || !create_frames(family) ||
-        (mesh && !upload_mesh(mesh)) || !create_pipeline() || !create_swapchain()) {
+        (mesh && !upload_mesh(mesh, surface)) ||
+        (surface && (!upload_textures(surface) || !create_draws(surface))) ||
+        !create_pipeline() || !create_swapchain()) {
         graphics_shutdown();
         return false;
     }
@@ -538,10 +774,18 @@ void graphics_shutdown(void) {
     if (gpu.device) {
         vkDeviceWaitIdle(gpu.device);
         destroy_swapchain();
-        vkDestroyBuffer(gpu.device, gpu.geometry, NULL);
-        vkFreeMemory(gpu.device, gpu.geometry_memory, NULL);
+        destroy_buffer(&gpu.geometry);
+        destroy_buffer(&gpu.staging);
         vkDestroyPipeline(gpu.device, gpu.pipeline, NULL);
         vkDestroyPipelineLayout(gpu.device, gpu.layout, NULL);
+        vkDestroyDescriptorPool(gpu.device, gpu.descriptors, NULL);
+        vkDestroyDescriptorSetLayout(gpu.device, gpu.texture_layout, NULL);
+        vkDestroySampler(gpu.device, gpu.sampler, NULL);
+        for (uint32_t i = 0; i < gpu.texture_count; ++i) {
+            destroy_image(&gpu.textures[i]);
+        }
+        free(gpu.textures);
+        free(gpu.draws);
         for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
             vkDestroyFence(gpu.device, gpu.frames[i].done, NULL);
             vkDestroySemaphore(gpu.device, gpu.frames[i].acquired, NULL);
@@ -599,7 +843,7 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
             .newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = slot->depth,
+            .image = slot->depth.handle,
             .subresourceRange = depth,
         };
         dependency.imageMemoryBarrierCount = 2;
@@ -615,7 +859,7 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
     };
     const VkRenderingAttachmentInfo depth_attachment = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = slot->depth_view,
+        .imageView = slot->depth.view,
         .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
         .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
         .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -639,12 +883,23 @@ static bool record_draw(const frame *slot, uint32_t index, const float *transfor
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipeline);
     vkCmdSetViewport(cmd, 0, 1, &viewport);
     vkCmdSetScissor(cmd, 0, 1, &rendering.renderArea);
-    vkCmdPushConstants(cmd, gpu.layout, VK_SHADER_STAGE_VERTEX_BIT, 0, gpu.transform_bytes, transform);
+    vkCmdPushConstants(cmd, gpu.layout, gpu.stages, 0, gpu.transform_bytes, transform);
     if (gpu.index_count) {
-        const VkDeviceSize offset = 0;
-        vkCmdBindVertexBuffers(cmd, 0, 1, &gpu.geometry, &offset);
-        vkCmdBindIndexBuffer(cmd, gpu.geometry, gpu.index_offset, VK_INDEX_TYPE_UINT16);
-        vkCmdDrawIndexed(cmd, gpu.index_count, 1, 0, 0, 0);
+        const VkDeviceSize offsets[] = {0, gpu.normal_offset};
+        const VkBuffer buffers[] = {gpu.geometry.handle, gpu.geometry.handle};
+        vkCmdBindVertexBuffers(cmd, 0, gpu.draw_count ? 2 : 1, buffers, offsets);
+        vkCmdBindIndexBuffer(cmd, gpu.geometry.handle, gpu.index_offset, VK_INDEX_TYPE_UINT16);
+        if (!gpu.draw_count) {
+            vkCmdDrawIndexed(cmd, gpu.index_count, 1, 0, 0, 0);
+        }
+        for (uint32_t i = 0; i < gpu.draw_count; ++i) {
+            const draw *range = &gpu.draws[i];
+            vkCmdPushConstants(cmd, gpu.layout, gpu.stages, gpu.transform_bytes,
+                               sizeof range->material, range->material);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.layout,
+                                    0, 1, &range->textures, 0, NULL);
+            vkCmdDrawIndexed(cmd, range->index_count, 1, range->first_index, 0, 0);
+        }
     } else {
         vkCmdDraw(cmd, 3, 1, 0, 0);
     }

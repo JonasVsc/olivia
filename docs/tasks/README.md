@@ -12,3 +12,4 @@ and where to find the related documentation.
 - [Task 004](004.md) — 2026-12-28 — Open independent C23 games and reload gameplay in Olivia Editor
 - [Task 005](005.md) — 2026-12-28 — Orbit a Blender mesh with depth testing in the game, editor and browser
 - [Task 006](006.md) — 2026-12-28 — Rebuild one mesh and load it without relinking the desktop game
+- [Task 007](007.md) — 2026-12-28 — Compare textured PBR materials in Vulkan and WebGPU

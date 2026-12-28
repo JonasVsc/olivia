@@ -2,11 +2,17 @@
 
 enum { QUARTER = ENGINE_TICK_HZ, TURN = 4 * QUARTER, ELEVATION_LIMIT = QUARTER * 75 / 90 };
 
+#ifdef OLIVIA_PBR
+enum { FRAME_FLOATS = 20, VIEWER_ABI = OLIVIA_PBR_ABI, LAYOUT = 2 };
+#else
+enum { FRAME_FLOATS = 16, VIEWER_ABI = OLIVIA_MESH_ABI, LAYOUT = 1 };
+#endif
+
 typedef struct game {
     double fraction;
     unsigned pending;
     int azimuth, elevation;
-    float transform[16];
+    float transform[FRAME_FLOATS];
 } game;
 
 // sin(i * pi / 240), including both endpoints. Wasm links without libm.
@@ -95,6 +101,12 @@ static void project(game *state, uint32_t width, uint32_t height) {
     t[9] = depth * t[13];
     t[10] = depth * t[14];
     t[11] = depth * (radius_m - near_m);
+#ifdef OLIVIA_PBR
+    t[16] = -radius_m * t[12];
+    t[17] = -radius_m * t[13];
+    t[18] = -radius_m * t[14];
+    t[19] = 1;
+#endif
 }
 
 static const float *simulate(void *storage, double elapsed_s, input_sample input,
@@ -131,13 +143,18 @@ static void start(void *storage, float x, float y) {
 }
 
 const olivia_api *olivia_query(uint32_t abi) {
+#ifdef OLIVIA_PBR
+    static const olivia_pbr_api api = {
+        .surface = &olivia_surface,
+#else
     static const olivia_mesh_api api = {
+        .mesh = &olivia_geometry,
+#endif
         .base = {
-            .abi = OLIVIA_MESH_ABI, .layout = 1, .size = sizeof(game), .alignment = _Alignof(game),
+            .abi = VIEWER_ABI, .layout = LAYOUT, .size = sizeof(game), .alignment = _Alignof(game),
             .start = start, .frame = simulate,
         },
-        .mesh = &olivia_geometry,
     };
-    return abi == OLIVIA_MESH_ABI ? &api.base : NULL;
+    return abi == VIEWER_ABI ? &api.base : NULL;
 }
 #endif

@@ -41,7 +41,7 @@ The view-projection transform occupies 16 consecutive 32-bit floats.
 Dot each row with `(x, y, z, 1)` in meters to obtain clip coordinates.
 The vertical field of view is 60° and aspect is viewport width divided
 by height. After division by w, depth runs from 0 at 0.1 m to 1 at 10 m.
-The [shader](../src/graphics/mesh.slang) colors positive object-space Z
+The [marker shader](../src/graphics/mesh.slang) colors positive object-space Z
 orange and the rest blue. Both renderers draw indexed triangles, clear
 depth to 1 each frame, compare with `less` and write passing depths.
 
@@ -53,13 +53,50 @@ the camera. Its 1 m width projects to 234 ± 2 pixels at 960 × 540.
 An upward arrow with a right tab covers its center. After a half turn
 the plaque covers the arrow, independent of triangle submission order.
 
+## Physically based rendering
+
+With `VIEWER_PBR=ON`, the [viewer](../examples/mesh_viewer/CMakeLists.txt)
+selects [reference.glb](../examples/mesh_viewer/reference.glb). The camera
+adds four floats to the matrix, the world-space eye in meters followed by
+1. The [shared Slang shader](../src/graphics/pbr.slang) uses world-space
+positions and interpolated, renormalized normals. Both renderers cull back
+faces with counterclockwise fronts and retain the indexed depth test.
+
+- Multiply the linear base color factor by the sRGB-decoded color map.
+  Multiply roughness by the green channel and metallic by the blue
+  channel of the linear data map. A missing map supplies white. Ignore
+  texture alpha. Use repeat addressing and linear filtering within and
+  between mip levels.
+- Use a white directional light of intensity 3 pointing from each
+  surface toward normalized (1, 1, 2). Indirect illumination is zero.
+  When the normal faces away from the light or the eye, output black.
+- Use the GGX distribution with `alpha = max(0.045, roughness)²`,
+  separable Smith masking and Schlick Fresnel F. The normal-incidence
+  reflectance interpolates from 0.04 to base color by metallic.
+  Add the specular term to Lambert diffuse scaled by
+  `(1 − F) × (1 − metallic)`. Multiply by light intensity and the
+  clamped cosine of the light angle.
+- Use exposure 1. Map each channel x to `x / (1 + x)`, then encode
+  sRGB once for an opaque UNORM output. The clear color is (5, 7, 14)
+  in 8-bit RGB. It contributes no lighting.
+
+At 960 × 540 the [reference check](../tests/reference.mjs) expects
+teal ceramic on the left, copper of roughness 0.25 in the middle
+and 0.75 on the right. At y = 164, the rough reflection spans more
+pixels with red above 150. All 16 chart probes must agree with the
+independent calculation within 3 levels per channel. Against the
+standalone game, the editor and browser must each meet that RGB
+tolerance at 99% or more of the foreground pixels in either image.
+
 ## Compiled mesh assets
 
 Register a mesh with `olivia_add_mesh(marker marker.glb)` before calling
 `olivia_add_game` with `MESH_ASSET marker`. Use unique names matching
 `[a-z][a-z0-9_]*`. The name identifies the output even if two paths
 share a basename. The [CMake rules](../cmake/Olivia.cmake) require Node.js
-for this option. The `olivia_assets` target prepares all registered
+for this option. Use Node.js 22.2 or later for PBR and mesh compiler
+tests, which check PNGs with [`zlib.crc32`](https://nodejs.org/download/docs/v22.14.0/api/zlib.html#zlibcrc32data-value).
+The `olivia_assets` target prepares all registered
 meshes without building C or shaders. The game depends only on its selected
 mesh. Outputs are `desktop-<name>.omesh` or `web-<name>.omesh` in the
 build directory, under the configuration for multi-configuration builds.
@@ -67,7 +104,7 @@ To keep the asset and executable together, desktop `MESH_ASSET` builds
 use this location for `olivia` and `test_mesh_file` even when the project
 sets a general or per-configuration runtime output directory.
 
-The [compiler](../tools/mesh.mjs) takes a target (`desktop` or `web`),
+For version 1 the [compiler](../tools/mesh.mjs) takes a target (`desktop` or `web`),
 an input GLB path and an output path. Both targets currently use the
 same layout. The [export subset](../examples/mesh_viewer/README.md#export-the-source)
 allows up to 3 MiB, one untransformed mesh node, one indexed triangle
@@ -85,7 +122,7 @@ Keep inputs stable during a build. The compiler rechecks file identity,
 size and modification time before publication and fails if it detects
 a concurrent save. Finish the edit and rerun the build in that case.
 
-All numeric fields use little-endian byte order. The exact file length
+All numeric fields use little-endian byte order. The version 1 length
 is `20 + 12V + 2I` bytes without padding or trailing data.
 
 | Byte offset | Type | Required value |
@@ -102,8 +139,8 @@ The standalone [reader](../src/mesh_file.c) opens the selected file
 [beside the executable](../src/platform/asset.c) once at startup.
 Linux requires `/proc/self/exe`. Keep the executable and asset paths
 under 4,096 UTF-16 code units on Windows or 4,096 bytes on Linux.
-The reader checks the header, counts and exact length before allocating
-the payload. It decodes and validates the arrays before upload and frees
+The reader checks the header, counts and length bounds before allocating
+the payload. It checks the exact sizes, layout and arrays before upload and frees
 them after graphics initialization or on failure. A missing or invalid
 file reports its path and cause on standard error and exits unsuccessfully
 before opening the window. No source files or tools are needed at runtime.
@@ -112,6 +149,59 @@ The compiler's `c` target validates a prepared file and emits C in the
 build tree for the development module, native tests and Wasm. These
 consumers link static storage valid until unload or exit. The web
 deployment consists of `index.html` and `olivia.wasm` alone.
+
+### Textured mesh format
+
+Register `olivia_add_mesh(reference reference.glb PBR)` and select it
+with `MESH_ASSET reference`. This selects `desktop-pbr` or `web-pbr`,
+version 2 and the `OLIVIA_PBR` definition for the game, its test and
+module. The game rejects a standalone file of the other layout.
+
+The [PBR compiler](../tools/pbr.mjs) accepts a GLB of at most 36 MiB
+with one scene and one untransformed mesh node. Supply 1–256 indexed
+triangle primitives with packed float32 `POSITION`, `NORMAL` and
+`TEXCOORD_0` and uint16 indices. Each accessor fills a separate view
+with no stride or accessor offset. Use consecutive, four-byte-aligned
+views in one embedded buffer. Position extrema must match. The compiler
+concatenates vertices in primitive order, rebases indices and preserves
+winding. The version 1 count limits apply to the totals.
+
+Each primitive names an opaque single-sided material with optional
+metallic-roughness factors, base color and the two maps above. Defaults
+are unit factors, UV set zero, repeat and trilinear sampling. Unsupported
+material fields, extensions, images or sampler settings fail preparation
+with the material name or index. The compiler sees exported data only.
+See the [source checks](../examples/mesh_viewer/README.md#export-the-pbr-scene).
+
+The [PNG reader](../tools/png.mjs) accepts embedded non-interlaced RGB8
+or RGBA8 with power-of-two dimensions from 1 to 2,048. It checks chunk
+checksums and bounds the inflated scanlines. Between IHDR and the
+1–4,096 IDAT chunks, it accepts one each of `cICP`, `iCCP`, `sRGB`,
+`gAMA`, `cHRM`, `eXIf`, `oFFs` and `pHYs`. It ignores their contents.
+IEND terminates the file. Each image and color space pair produces
+one RGBA8 chain. Supply alpha 255 for RGB. Average 2 × 2 neighborhoods
+in linear light, clamp each halved dimension to at least one and store
+color RGB as sRGB. Round each level to bytes before the next reduction.
+
+Version 2 begins with `OMSH`, version 2, layout 2, V and I at the same
+offsets as version 1. Append little-endian uint32 draw count D (1–256)
+and texture count T (0–256) at offsets 20 and 24. The following blocks
+start at byte 28 and have no padding or trailing data.
+
+| Bytes | Contents in order |
+| --- | --- |
+| 12V | Finite binary32 xyz triples |
+| 20V | Five finite binary32 values per vertex, normal xyz of length 0.99–1.01 and UV with upper-left origin |
+| 40D | Four uint32 values per draw (first index, count, base map, data map), then six binary32 factors (RGBA, metallic, roughness) in [0, 1], alpha 1 |
+| 20T | Five uint32 values per texture (width, height, level count, sRGB flag, byte count) |
+| Up to 32 MiB | Texture bytes in descriptor order, top row first, largest level first |
+| 2I | Zero-based uint16 indices below V |
+
+Draws partition the indices in order into nonempty triangle ranges.
+Map indices are zero-based below T or `UINT32_MAX` for absent. Base
+maps require flag 1 and data maps flag 0. The compiler emits every level
+down to 1 × 1. Readers also accept level zero alone. Byte counts must
+match the declared levels exactly.
 
 ## Game projects and module contract
 
@@ -126,8 +216,10 @@ clock and game objects directly. Implement `olivia_frame` for one instance
 with a stable transform address. The desktop renderer and platform objects
 are shared by the two executables. Only the editor loads native game code.
 
-Without a mesh, return four floats for the triangle. Both mesh options
-require the 16-float transform. With `MESH`, define
+Without a mesh, return four floats for the triangle. Return 20 for a
+PBR asset and 16 for any other mesh. Embedded PBR builds define
+`const olivia_pbr olivia_surface` with immutable geometry, attributes,
+draws and textures matching the version 2 blocks. With `MESH`, define
 `const olivia_mesh olivia_geometry` in the separate source.
 CMake links its object into the game and, when
 enabled, the test and development module. The editor executable contains
@@ -146,11 +238,14 @@ once at startup. Each frame supplies only the transform.
 
 For `OLIVIA_MODULE`, export `olivia_query(uint32_t abi)`. Return null for
 an unsupported application binary interface (ABI), otherwise return an
-immutable descriptor valid through unload. The editor queries ABI 2
-(`OLIVIA_MESH_ABI`) first and tries ABI 1 (`OLIVIA_ABI`) on null.
+immutable descriptor valid through unload. The editor tries ABI 3
+(`OLIVIA_PBR_ABI`), 2 (`OLIVIA_MESH_ABI`) and 1 (`OLIVIA_ABI`) in
+order until a query returns a descriptor. For PBR return the address
+of `olivia_pbr_api.base` with a non-null surface and state of at least
+80 bytes. The PBR viewer uses layout ID 2.
 For a mesh return the address of the first member, `base`, of an
 `olivia_mesh_api` with a non-null mesh. For a triangle return an
-`olivia_api`. Both use the native C calling convention and the same
+`olivia_api`. All use the native C calling convention and the same
 architecture, types and packing on both sides.
 The host checks ABI, nonzero layout ID, both callbacks, state size from
 1 byte through 16 MiB and power-of-two alignment up to the alignment of
@@ -186,7 +281,7 @@ The mesh viewer ignores picking and shows the initial pose in **Edit**.
 The [worker](../src/editor/reload.c) polls modification times roughly
 every 30 ms for up to 256 listed game sources and headers, including
 the explicit `MESH` source when present. It excludes GLBs, compiled
-assets and generated C. Rebuild and reopen for geometry changes. Use paths
+assets and generated C. Rebuild and reopen for asset changes. Use paths
 under 4096 bytes representable by the host file APIs. Keep CMake and
 the compiler environment available. Give the editor exclusive build
 access. Reconfigure and reopen after changing the file list or engine.
@@ -198,7 +293,9 @@ active session intact. Save again to retry.
 
 Before replacing a module, the editor checks the scene kind and compares
 the two meshes by counts and array bytes while both modules are loaded.
-A change to the scene kind or geometry requires reopening the project.
+For PBR this includes normal and UV data, draw ranges, factors,
+texture descriptors and every mip byte. Addresses may change.
+A change to the scene kind or asset contents requires reopening the project.
 Rejection leaves the active game, state and GPU buffers intact.
 Between frames in **Play**, a compatible replacement preserves all bytes,
 including the clock fraction and pending input. Only after the old calls return
@@ -226,8 +323,12 @@ semaphore per swapchain image. Resizing or an out-of-date surface triggers
 swapchain recreation. An acquisition timeout skips the draw.
 For meshes the device also needs a D32 float or D16 UNORM depth
 attachment and host-visible coherent buffer memory. Vulkan stores both
-geometry arrays in one buffer. Each fenced frame slot owns a depth
-image and view recreated with the swapchain.
+geometry arrays and optional normal and UV data in one buffer. Each
+fenced frame slot owns a depth image and view recreated with the swapchain.
+For PBR, upload RGBA8 sRGB and UNORM images once via a coherent staging
+buffer. Complete the copies and transition to shader reads before the
+first draw. Bind the maps per range and push 80 camera bytes plus
+32 material bytes. Only the camera values change during an orbit.
 
 ## Browser
 
@@ -240,7 +341,7 @@ Each animation frame calls the [Wasm export](../src/platform/web.c)
 `frame(elapsed_s, held, pressed, width, height)`. Both masks use left,
 right, up and down bits 1, 2, 4 and 8 respectively. Width and height are
 canvas pixels. The result is a stable byte offset in the exported memory
-for four or sixteen 32-bit floats. The page reuses a single typed view and uniform
+for four, sixteen or twenty 32-bit floats. The page reuses a single typed view and uniform
 buffer, and resets the time reference on visibility changes.
 Mesh builds also export `positions()` and `indices()` as stable byte offsets
 and `vertex_count()` and `index_count()` as element counts. The page checks
@@ -248,11 +349,21 @@ alignment and memory bounds before creating typed views. It uploads the
 arrays to separate four-byte-aligned buffers and replaces a canvas-sized
 `depth24plus` texture on resize. A zero extent skips drawing.
 
+For PBR, `normal_uv()` returns the attribute offset. `draw_count()`
+and `texture_count()` give the lengths for `draw_range(i)` and
+`texture_info(i)`. Each returns zero outside the array or a stable
+offset to the corresponding version 2 record. Each texture record adds
+a uint32 pixel offset. The page rejects mismatched scene exports before
+reading the frame. The [WebGPU bindings](../src/platform/pbr.js) upload
+the validated views once. Group 0 binds the camera, material, base map,
+data map and shared sampler at bindings 0 through 4 respectively.
+
 ## Build and tests
 
 The [CMake project](../CMakeLists.txt) requests `c_std_23`, disables C
 extensions and builds only the selected platform. Slang compiles the
-[triangle](../src/graphics/triangle.slang) and [mesh](../src/graphics/mesh.slang)
+[triangle](../src/graphics/triangle.slang), [mesh](../src/graphics/mesh.slang)
+and [PBR](../src/graphics/pbr.slang)
 shaders to embedded SPIR-V with Vulkan push constants on desktop. Web
 builds inline the selected shader as WGSL with a WebGPU uniform binding.
 Editing the HTML template leaves shader compilation and

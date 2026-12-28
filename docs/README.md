@@ -3,7 +3,9 @@
 Olivia builds two C23 games for Windows and Linux with Vulkan and for
 browsers with WebGPU. Move the triangle in the default
 [minimal game](../examples/minimal_game/game.c) or orbit a Blender model
-in the [mesh viewer](#orbit-a-blender-mesh). Both use **WASD** or the
+in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
+[textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
+Both games use **WASD** or the
 **arrow keys**. On desktop, press **Escape** or close the window to exit.
 
 Use a C23 compiler, CMake with C23 support, and `slangc` on your path.
@@ -79,7 +81,8 @@ Set the Wasm response type to `application/wasm`.
 ## Orbit a Blender mesh
 
 The [viewer](../examples/mesh_viewer/CMakeLists.txt) uses Node.js to
-compile the included Blender export. You only need Blender to edit or
+compile the included Blender export. Use Node.js 22.2 or newer for
+the mesh compiler tests. You only need Blender to edit or
 re-export the model. From Developer PowerShell with the Windows tools
 above, build the asset first, then the game and editor. Close the game
 window before launching the editor.
@@ -119,6 +122,47 @@ cmake --build build/006/web
 ctest --test-dir build/006/web --output-on-failure --no-tests=error
 node tools/serve.mjs build/006/web
 ```
+
+## Compare PBR in the game, editor and browser
+
+Compare physically based rendering (PBR) with a fixed camera and
+light. Use Node.js 22.2 or newer and the desktop and web tools above.
+In Developer PowerShell at the repository root, build both versions
+from the same [Blender export](../examples/mesh_viewer/reference.glb).
+
+```powershell
+cmake -S examples/mesh_viewer -B build/007/editor -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOLIVIA_BUILD_EDITOR=ON -DVIEWER_PBR=ON
+cmake --build build/007/editor
+ctest --test-dir build/007/editor --output-on-failure --no-tests=error
+cmake -S examples/mesh_viewer -B build/007/web -G Ninja --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release -DVIEWER_PBR=ON
+cmake --build build/007/web
+ctest --test-dir build/007/web --output-on-failure --no-tests=error
+./build/007/editor/olivia.exe
+./build/007/editor/olivia_editor.exe build/007/editor
+node tools/serve.mjs build/007/web
+```
+
+Expect 6,433 vertices, 35,718 indices and the same four desktop and
+two web tests as the marker. Close each window to launch the next
+program. Open the [browser viewer](http://127.0.0.1:8153/) and stop the
+server with **Ctrl+C** when done.
+
+![WebGPU capture with teal ceramic, polished and rough copper above a two-row color chart](reference.png)
+
+1. Compare the initial views at 960 × 540. The middle sphere has a
+   narrow bright reflection. The right one has a broader, dimmer
+   reflection. Check the red tile at top left and the fine checkerboard
+   below the gray row.
+2. Press **F5** in the editor. Hold **Right** to see the reflections
+   move across the surfaces and the spheres overlap. The single-sided
+   chart disappears from behind. Press **F5** again to reset.
+3. Follow the [capture and export instructions](../examples/mesh_viewer/README.md#compare-reference-images)
+   for numeric checks. See the [lighting contract](specification.md#physically-based-rendering)
+   and [mipmap measurements](benchmarks/2026-12-28-pbr.md).
+
+Keep `desktop-reference.omesh` beside the standalone game. Restart it
+after rebuilding a texture. Rebuild and reopen the project for the editor.
+The browser still needs only `index.html` and `olivia.wasm`.
 
 ## Rebuild one asset
 
@@ -168,7 +212,8 @@ the same configuration and native ABI for editor and project.
    sample tests. Edits to the position last until you close the window.
 
 To try the camera instead, copy `examples/mesh_viewer` to a fresh path
-and follow the same build steps with a new build directory and Node.js.
+and follow the same build steps with a new build directory and Node.js
+22.2 or newer.
 Expect the two additional mesh tests above. Skip dragging.
 Changing `speed` to 2 doubles orbit speed and keeps your pose. Rebuild
 and reopen after geometry changes.
@@ -187,5 +232,5 @@ and [measurements](benchmarks/2026-12-28-editor.md).
 - Use the [C23 task log](tasks/README.md) to find completed work and its
   verification results.
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
-  implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md)
-  and [Task 006](plans/006.md).
+  implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
+  [Task 006](plans/006.md) and [Task 007](plans/007.md).

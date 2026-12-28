@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { fields, one, payloadSize, validate } from "./gltf.mjs";
 
 const magic = Buffer.from("OMSH");
 const headerSize = 20;
@@ -18,49 +19,21 @@ function chunks(file) {
     return { doc: JSON.parse(json), bytes: file.subarray(end + 8) };
 }
 
-// Accept only the supported Blender export layout. Never discard an
-// unhandled transform, extension, attribute or additional primitive.
-function fields(value, ...allowed) {
-    assert(value && typeof value === "object" && !Array.isArray(value), "Expected object");
-    for (const key of Object.keys(value)) {
-        assert(allowed.includes(key), `Unsupported field: ${key}`);
-    }
-    return value;
-}
-
-function one(items) {
-    assert(Array.isArray(items) && items.length === 1, "Expected one item");
-    return items[0];
-}
-
-function payloadSize(vertices, indices) {
-    assert(Number.isInteger(vertices) && vertices > 0 && vertices <= 65535, "Invalid vertex count");
-    assert(Number.isInteger(indices) && indices > 0 && indices <= 1048576 && indices % 3 === 0,
-           "Invalid index count");
-    return vertices * 12 + indices * 2;
-}
-
-function validate(bytes, vertices, indices) {
-    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < vertices * 3; ++i) {
-        const x = bytes.readFloatLE(i * 4);
-        assert(Number.isFinite(x), `Non-finite position component ${i}`);
-        min[i % 3] = Math.min(min[i % 3], x);
-        max[i % 3] = Math.max(max[i % 3], x);
-    }
-    for (let i = 0; i < indices; ++i) {
-        assert(bytes.readUInt16LE(vertices * 12 + i * 2) < vertices, `Index ${i} out of range`);
-    }
-    return { min, max };
-}
-
-function compile({ doc, bytes }) {
-    fields(doc, "asset", "scene", "scenes", "nodes", "meshes", "accessors", "bufferViews", "buffers");
+async function compile({ doc, bytes }, pbr) {
+    const allowed = ["asset", "scene", "scenes", "nodes", "meshes", "accessors", "bufferViews", "buffers"];
     assert.equal(fields(doc.asset, "version", "generator").version, "2.0");
     assert.equal(doc.scene, 0);
     assert.equal(one(fields(one(doc.scenes), "name", "nodes").nodes), 0);
     assert.equal(fields(one(doc.nodes), "name", "mesh").mesh, 0);
     const mesh = fields(one(doc.meshes), "name", "primitives");
+    if (pbr) {
+        // Diagnose material extensions by name before checking extensionsUsed.
+        const { compilePbr } = await import("./pbr.mjs");
+        const binary = compilePbr(doc, bytes, mesh.primitives);
+        fields(doc, ...allowed, "materials", "textures", "images", "samplers");
+        return binary;
+    }
+    fields(doc, ...allowed);
     const { attributes, indices, mode = 4 } = fields(one(mesh.primitives), "attributes", "indices", "mode");
     assert(mode === 4 && fields(attributes, "POSITION").POSITION === 0 && indices === 1,
            "Expected indexed triangles, POSITION first");
@@ -87,11 +60,7 @@ function compile({ doc, bytes }) {
     view(0, 0, position.count * 12, 34962);
     view(1, position.count * 12, index.count * 2, 34963);
 
-    const { min, max } = validate(bytes, position.count, index.count);
-    assert(Array.isArray(position.min) && Array.isArray(position.max) &&
-           position.min.length === 3 && position.max.length === 3 &&
-           min.every((x, i) => x === position.min[i] && max[i] === position.max[i]),
-           "Position bounds do not match");
+    validate(bytes, position.count, index.count, undefined, position);
     // The GLB views are already little-endian and packed. Omit BIN padding.
     const header = Buffer.alloc(headerSize);
     magic.copy(header);
@@ -102,17 +71,23 @@ function compile({ doc, bytes }) {
     return Buffer.concat([header, bytes.subarray(0, size)]);
 }
 
-function decode(file) {
+async function decode(file) {
     assert(file.length >= headerSize && file.subarray(0, 4).equals(magic), "Invalid OMSH header");
-    assert(file.readUInt32LE(4) === 1, "Unsupported OMSH version");
-    assert(file.readUInt32LE(8) === 1, "Unsupported OMSH layout");
+    const version = file.readUInt32LE(4);
+    assert(version === 1 || version === 2, "Unsupported OMSH version");
+    assert(file.readUInt32LE(8) === version, "Unsupported OMSH layout");
     const vertices = file.readUInt32LE(12), indices = file.readUInt32LE(16);
-    const bytes = file.subarray(headerSize);
-    assert(bytes.length === payloadSize(vertices, indices), "Invalid OMSH length");
-    validate(bytes, vertices, indices);
-    const xyz = Array.from({ length: vertices * 3 }, (_, i) => bytes.readFloatLE(i * 4));
-    const triangles = Array.from({ length: indices }, (_, i) => bytes.readUInt16LE(vertices * 12 + i * 2));
-    return { xyz, triangles };
+    const size = payloadSize(vertices, indices);
+    if (version === 2) {
+        const { decodePbr } = await import("./pbr.mjs");
+        const pbr = decodePbr(file, vertices, indices);
+        validate(pbr.positions, vertices, indices, pbr.triangles);
+        return pbr;
+    }
+    assert(file.length === headerSize + size, "Invalid OMSH length");
+    validate(file.subarray(headerSize), vertices, indices);
+    return { positions: file.subarray(headerSize, headerSize + vertices * 12),
+             triangles: file.subarray(headerSize + vertices * 12) };
 }
 
 // Choose a short literal that rounds back to the exported binary32 value.
@@ -135,23 +110,58 @@ function rows(items, width) {
     return lines.join("\n");
 }
 
-function source({ xyz, triangles }) {
-    return `// Generated from OMSH by tools/mesh.mjs.
+function floats(data) {
+    return Array.from({ length: data.length / 4 }, (_, i) => literal(data.readFloatLE(i * 4)));
+}
+
+function source({ positions, triangles, normalUv, draws, textures }) {
+    const geometry = `// Generated from OMSH by tools/mesh.mjs.
 #include "olivia.h"
 
 static const float positions[] = {
-${rows(xyz.map(literal), 3)}
+${rows(floats(positions), 3)}
 };
 
 static const uint16_t indices[] = {
-${rows(triangles, 12)}
+${rows(Array.from({ length: triangles.length / 2 }, (_, i) => triangles.readUInt16LE(i * 2)), 12)}
 };
-
+`;
+    if (!draws) return geometry + `
 const olivia_mesh olivia_geometry = {
     .positions = positions,
     .indices = indices,
     .vertex_count = sizeof positions / (3 * sizeof *positions),
     .index_count = sizeof indices / sizeof *indices,
+};
+`;
+    const drawRows = draws.map(({ first, count, base, mr, factors }) => {
+        const [r, g, b, a, metallic, roughness] = factors.map(literal);
+        return `    {${first}, ${count}, ${base}u, ${mr}u, {${r}, ${g}, ${b}, ${a}}, ${metallic}, ${roughness}},`;
+    });
+    let maps = "";
+    if (textures.length) {
+        const descriptors = textures.map(({ w, h, levels, srgb, pixels }, i) => {
+            maps += `\nstatic const uint8_t pixels_${i}[] = {\n${rows(pixels, 16)}\n};\n`;
+            return `    {${w}, ${h}, ${levels}, ${srgb}, sizeof pixels_${i}, pixels_${i}},`;
+        });
+        maps += `\nstatic const olivia_texture textures[] = {\n${descriptors.join("\n")}\n};\n`;
+    }
+    return geometry + `
+static const float normal_uv[] = {
+${rows(floats(normalUv), 5)}
+};
+
+static const olivia_draw draws[] = {
+${drawRows.join("\n")}
+};
+${maps}
+const olivia_pbr olivia_surface = {
+    .mesh = {positions, indices, ${positions.length / 12}, ${triangles.length / 2}},
+    .normal_uv = normal_uv,
+    .draws = draws,
+    .textures = ${textures.length ? "textures" : "NULL"},
+    .draw_count = ${draws.length},
+    .texture_count = ${textures.length},
 };
 `;
 }
@@ -188,13 +198,16 @@ function publish(input, inputStat, output, contents) {
 
 const [target, input, output] = process.argv.slice(2);
 try {
-    assert(process.argv.length === 5 && ["desktop", "web", "c"].includes(target),
-           "Usage: node tools/mesh.mjs <desktop|web|c> <input> <output>");
+    assert(process.argv.length === 5 && ["desktop", "web", "desktop-pbr", "web-pbr", "c"].includes(target),
+           "Usage: node tools/mesh.mjs <desktop|web|desktop-pbr|web-pbr|c> <input> <output>");
     const inputStat = statSync(input, { bigint: true });
-    assert(inputStat.size <= 3 * 1024 * 1024, "Expected a file up to 3 MiB");
+    const pbr = target.endsWith("-pbr");
+    const limit = pbr || target === "c" ? 36 : 3;
+    const metadata = target === "c" ? 28 + 256 * 60 : 0;
+    assert(inputStat.size <= limit * 1024 * 1024 + metadata, `Expected a file up to ${limit} MiB plus metadata`);
     const file = readFileSync(input);
-    const mesh = target === "c" ? file : compile(chunks(file));
-    publish(input, inputStat, output, target === "c" ? Buffer.from(source(decode(mesh))) : mesh);
+    const mesh = target === "c" ? file : await compile(chunks(file), pbr);
+    publish(input, inputStat, output, target === "c" ? Buffer.from(source(await decode(mesh))) : mesh);
     console.log(`${mesh.readUInt32LE(12)} vertices, ${mesh.readUInt32LE(16)} indices`);
 } catch (error) {
     console.error(`mesh.mjs: ${input ?? ""}: ${error.message}`);

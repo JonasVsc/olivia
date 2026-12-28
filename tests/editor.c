@@ -116,6 +116,92 @@ static void test_mesh(const olivia_api *triangle) {
     session_close(&s);
 }
 
+static void test_pbr(void) {
+    session s = {0};
+    const float xyz[3] = {0};
+    const uint16_t indices[3] = {0};
+    float normal_uv[2][5] = {{0, 0, 1}, {0, 0, 1}};
+    uint8_t pixels[2][12] = {0};
+    olivia_draw draws[2];
+    olivia_texture textures[2];
+    olivia_pbr surfaces[2];
+    olivia_pbr_api modules[2];
+    for (size_t i = 0; i < 2; ++i) {
+        draws[i] = (olivia_draw){0, 3, UINT32_MAX, 0, {1, 1, 1, 1}, 0.5f, 0.25f};
+        textures[i] = (olivia_texture){2, 1, 2, 0, 12, pixels[i]};
+        surfaces[i] = (olivia_pbr){
+            {xyz, indices, 1, 3}, normal_uv[i], &draws[i], &textures[i], 1, 1,
+        };
+        modules[i] = (olivia_pbr_api){
+            .base = {OLIVIA_PBR_ABI, 2, 20 * sizeof(float), _Alignof(float), start_camera, orbit},
+            .surface = &surfaces[i],
+        };
+    }
+    olivia_pbr_api bad = {.base = modules[0].base};
+    check("missing surface", session_install(&s, &bad.base), SESSION_INVALID);
+    bad.surface = &surfaces[0];
+    bad.base.size = 16 * sizeof(float);
+    check("missing room for eye", session_install(&s, &bad.base), SESSION_INVALID);
+    if (session_install(&s, &modules[0].base) != SESSION_READY) {
+        fputs("initial PBR: expected ready, got rejection\n", stderr);
+        ++failures;
+        return;
+    }
+    const viewport_input idle = {0}, toggle = {.toggle = true};
+    const viewport_input drag = {.pressed = true, .held = true, .press_x = 50, .press_y = 50};
+    check("ignore PBR picking", step(&s, drag)[0], 0);
+    check("no PBR selection", s.selected || s.dragging, false);
+    check("start PBR", step(&s, toggle)[0], 0);
+    check("orbit PBR", step(&s, idle)[0], 0.1);
+    check("same material and texels", session_install(&s, &modules[1].base), SESSION_READY);
+    check("new surface", session_surface(&s) == &surfaces[1], true);
+    check("new surface mesh", session_mesh(&s) == &surfaces[1].mesh, true);
+    check("preserved PBR pose", step(&s, idle)[0], 0.2);
+    const olivia_mesh_api marker = {
+        .base = {OLIVIA_MESH_ABI, 1, 16 * sizeof(float), _Alignof(float), start_camera, orbit},
+        .mesh = &surfaces[0].mesh,
+    };
+    check("shorter frame ABI", session_install(&s, &marker.base), SESSION_REOPEN);
+    const olivia_api *next = &modules[0].base;
+    pixels[0][11] = 1;
+    check("changed last mip", session_install(&s, next), SESSION_REOPEN);
+    pixels[0][11] = 0;
+    textures[0].width = 1;
+    textures[0].height = 2;
+    check("changed shape", session_install(&s, next), SESSION_REOPEN);
+    textures[0].width = 2;
+    textures[0].height = 1;
+    textures[0].srgb = 1;
+    check("sRGB data map", session_install(&s, next), SESSION_INVALID);
+    textures[0].srgb = 0;
+    draws[0].roughness = 0;
+    check("changed roughness", session_install(&s, next), SESSION_REOPEN);
+    draws[0].roughness = NAN;
+    check("nonfinite roughness", session_install(&s, next), SESSION_INVALID);
+    draws[0].roughness = 0.25f;
+    draws[0].metallic = 1.01f;
+    check("invalid metallic factor", session_install(&s, next), SESSION_INVALID);
+    draws[0].metallic = 0.5f;
+    normal_uv[0][3] = 1;
+    check("changed UV", session_install(&s, next), SESSION_REOPEN);
+    normal_uv[0][3] = NAN;
+    check("nonfinite UV", session_install(&s, next), SESSION_INVALID);
+    normal_uv[0][3] = 0;
+    // Length 0.9900000054. Accumulating in float rounds it below the limit.
+    normal_uv[0][0] = -0.896522581577301f;
+    normal_uv[0][1] = 0.41993722319602966f;
+    normal_uv[0][2] = 0;
+    check("normal just inside tolerance", session_install(&s, next), SESSION_REOPEN);
+    normal_uv[0][0] = -0.8965f;
+    check("normal just outside tolerance", session_install(&s, next), SESSION_INVALID);
+    normal_uv[0][2] = INFINITY;
+    check("nonfinite normal", session_install(&s, next), SESSION_INVALID);
+    check("PBR rejection keeps API", s.api == &modules[1].base, true);
+    check("PBR rejection keeps pose", step(&s, idle)[0], 0.3);
+    check("restore PBR", step(&s, toggle)[0], 0);
+    session_close(&s);
+}
+
 int main(void) {
     viewport_input release = {.held = true};
     viewport_motion(&release, 30, 20);
@@ -175,5 +261,6 @@ int main(void) {
     check("restore twice", step(&s, toggle)[0], -0.4);
     session_close(&s);
     test_mesh(&api);
+    test_pbr();
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

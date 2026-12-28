@@ -1,2 +1,5 @@
 file(READ "${shader}.wgsl" wgsl)
+if(shader STREQUAL "pbr")
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/../src/platform/pbr.js" materials)
+endif()
 configure_file("${template}" index.html @ONLY)

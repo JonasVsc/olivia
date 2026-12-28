@@ -21,18 +21,30 @@ int main(void) {
     if (!mesh_file_load(OLIVIA_MESH_FILE, &loaded)) {
         return EXIT_FAILURE;
     }
-    const olivia_mesh *mesh = &loaded.mesh;
+    const olivia_mesh *mesh = &loaded.surface.mesh;
+#ifdef OLIVIA_PBR
+    const olivia_pbr *surface = &loaded.surface;
+#else
+    const olivia_pbr *surface = NULL;
+#endif
+    if ((loaded.surface.draw_count != 0) != (surface != NULL)) {
+        fprintf(stderr, "%s: Mesh layout does not match the game.\n", OLIVIA_MESH_FILE);
+        free(loaded.storage);
+        return EXIT_FAILURE;
+    }
 #elif defined(OLIVIA_MESH_GAME)
     const olivia_mesh *mesh = &olivia_geometry;
+    const olivia_pbr *surface = NULL;
     if (!graphics_valid_mesh(mesh)) {
         fputs("Invalid mesh data.\n", stderr);
         return EXIT_FAILURE;
     }
 #else
     const olivia_mesh *mesh = NULL;
+    const olivia_pbr *surface = NULL;
 #endif
     const bool opened = platform_init();
-    const bool ready = opened && graphics_init(mesh);
+    const bool ready = opened && graphics_init(mesh, surface);
 #ifdef OLIVIA_MESH_FILE
     free(loaded.storage);
 #endif

@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Material preparation and Vulkan replay](2026-12-28-pbr.md)
+  found less checkerboard aliasing with mipmaps for 174,776 extra
+  upload bytes. The timing ranges overlapped.
 - [2026-12-28 — Incremental mesh builds and binary loading](2026-12-28-assets.md)
   measured a 113.65 ms median asset update without relinking the game,
   down from 253.81 ms with linked geometry.
