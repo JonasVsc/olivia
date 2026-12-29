@@ -169,7 +169,9 @@ around with **Right** for two seconds. The plaque now covers the arrow.
 
 Use the two PBR builds above. Open a fresh Developer PowerShell in the
 repository root with the Vulkan SDK screenshot and validation layers.
-Close each program after the initial scene appears. The editor changes
+Close each program after the screenshot layer saves the frame. In the
+editor, press **F5** immediately to enter **Play** before frame 300.
+Leave the camera still so the game fills the capture. The editor changes
 to the project build directory, so save the game capture before
 starting the editor. Use a new build directory if you need to keep
 previous captures.
@@ -182,8 +184,9 @@ $env:VK_SCREENSHOT_FRAMES = "0"
 Push-Location build/007/editor
 ./olivia.exe
 Move-Item 0.ppm game.ppm
+$env:VK_SCREENSHOT_FRAMES = "300"
 ./olivia_editor.exe "$PWD"
-Move-Item 0.ppm editor.ppm
+Move-Item 300.ppm editor.ppm
 Pop-Location
 $edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 node tests/capture.mjs build/007/web "$edge"

@@ -139,7 +139,7 @@ teal ceramic on the left, copper of roughness 0.25 in the middle
 and 0.75 on the right. At y = 164, the rough reflection spans more
 pixels with red above 150. All 16 chart probes must agree with the
 independent calculation within 3 levels per channel. Against the
-standalone game, the editor, browser and native-size Blender preview must each meet that RGB
+standalone game, the editor in **Play**, browser and native-size Blender preview must each meet that RGB
 tolerance at 99% or more of the foreground pixels in either image.
 
 ## Blender viewport preview
@@ -387,7 +387,7 @@ loader cannot isolate crashes or detect false layout declarations.
 
 The [C23 core](../src/ui/core.c) prepares screens for the editor, linked
 desktop games, WebAssembly and the [launcher screen](#launcher-screen).
-The editor owns its inspector. In **Play**
+The editor owns its [workspace](#editor-workspace). In **Play**
 it displays the game's screen in a separate context. The optional
 [viewer HUD](../examples/mesh_viewer/hud.c) shows azimuth in degrees.
 **Reset view** clears both angles, pending movement and the fractional
@@ -595,13 +595,44 @@ for recovery.
 The [editor](../src/editor/main.c) opens the existing module listed in
 `olivia-<configuration>.txt` under the supplied build directory. Build
 before launching. Missing or invalid initial modules fail startup.
-In **Edit**, press inside the triangle to select it, or outside to clear
-selection. Dragging retains the grab offset and clamps travel. Release
+In the **Edit** Viewport, press inside the triangle to select it, or
+elsewhere in that view to clear selection. Dragging retains the grab
+offset and clamps travel. Release
 or focus loss ends dragging. An **F5** press starts fresh state at the
 edited position or stops Play and restores it. Repeating a held key does
 not toggle again. Both modes reuse the same window and Vulkan resources.
 The mesh viewer ignores picks on the mesh and shows the initial camera pose in **Edit**.
 **F5** enables the camera in **Play** and restores its initial pose on exit.
+
+### Editor workspace
+
+In **Edit**, the [workspace](../src/editor/workspace.c) starts with the
+**Outliner** on the left, **Viewport** in the center and **Content Browser**
+below. Projects with a configured scene also have an **Inspector** on
+the right. Other projects list the game primitive in the **Outliner**.
+
+- Click **x** on a title or the corresponding toolbar button to close
+  a panel. Each toolbar button toggles its panel independently. The
+  toolbar remains available with all panels closed. **Reset** restores
+  the initial positions, sizes and visibility without changing the scene.
+- Drag a title onto another panel to exchange slots. Drag toward a
+  vacant edge or center to move into the empty slot. A highlighted
+  rectangle shows a valid destination. A release without a target
+  preserves the layout. Drag a divider to resize neighboring panels.
+  Losing focus or resizing the window cancels a pending drag.
+- Open panels share the available space. If their minimum sizes cannot
+  fit, the editor hides their controls and asks for more room. Resizing
+  or closing panels restores the controls when they fit.
+- The game receives the Viewport body dimensions when visible.
+  [Vulkan](../src/graphics/vulkan.c) restricts the game draw to this
+  rectangle. Closing the Viewport suppresses game drawing in **Edit**.
+  Only a press in the Viewport body can start a game drag. Coordinates
+  are relative to its top left. The drag retains capture until release
+  or cancellation. Click a title to focus its panel. Each keyboard
+  action reaches at most one panel.
+- **Play F5** runs the game across the entire window. Returning to
+  **Edit** restores the session's panel positions, dimensions and
+  visibility. Reopening the editor starts with the default layout.
 
 ### Content Browser
 
@@ -621,14 +652,12 @@ The list groups meshes (`.omesh`), scenes (`.oscene`), Blender files
 A missing or unreadable catalog shows an error. A successful scan with
 no assets shows an empty list.
 
-The browser shows eight rows per page. Hover or use **Tab** to inspect a
-path. Click or press **Enter** to open a row in Blender or change pages.
-Labels can abbreviate paths and use
-the editor's bitmap font. Selection retains the full path. Below
-924 × 530 the panel uses half size. Below 231 × 265 it asks for a
-larger window. The browser consumes pointer input while open. Switching
-between **F3** and the scene inspector preserves unsaved changes.
-**Play** hides the browser. On return the browser starts on page one.
+The browser shows up to eight assets per page, in two columns when
+at least 472 pixels wide. Hover or use **Tab** with browser focus to
+inspect a path. Click or press **Enter** to open a row in Blender or
+change pages. Labels can abbreviate paths and use the editor's bitmap
+font. Selection retains the full path. Returning from **Play** or
+reopening the browser starts it on page one.
 
 ### Opening assets in Blender
 
@@ -665,19 +694,19 @@ scene writer. Reopen the editor to see external placement changes.
 ### Hierarchy and inspector
 
 For projects with `SCENE`, the editor reads the project file once at
-startup. In **Edit**, **F2** toggles the [panel](../src/editor/panel.c).
-It starts hidden with the mesh as the first selection. Click an indented
-**Hierarchy** row to select by ID. **Inspector** shows the name, parent,
+startup. In **Edit**, **F2** toggles the [Inspector](../src/editor/panel.c).
+The mesh is the initial selection. Click an indented **Outliner** row
+to select by ID. **Inspector** shows the name, parent,
 local coordinates, scale and world position. Each **−** or **+** press
 changes one local value by 0.05. **Parent** lists groups that preserve
 a valid hierarchy and transforms. The root has no parent control.
 Invalid edits leave the tree and placement unchanged. Accepted edits
 update the tree, inspector and view in the same frame.
 
-The panel uses full size at 664 × 530 or larger and half size down to
-167 × 265. Below that it disables controls and asks for a larger window.
-**Play** hides the controls. Selection and edits survive mode changes,
-module replacement and live asset updates.
+The inspector uses compact controls when its body is narrower than
+308 pixels or shorter than 240 pixels. Selection and edits survive
+panel closure, rearrangement, mode changes, module replacement and
+live asset updates.
 
 **Unsaved** indicates a difference from the loaded or last saved scene.
 The [inspector](../src/scene_file.c) and Blender each claim an exclusive
@@ -864,6 +893,7 @@ Wasm linking untouched.
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing and module and asset swaps, [`olivia_catalog`](../tests/catalog.c) for project discovery and [`olivia_browser`](../tests/browser.c) for browser controls. |
 | Desktop editor, Blender integration | [`olivia_blender`](../tests/blender.c) uses a stand-in executable under CTest. The [Windows interaction test](../tests/content_window.ps1) and [background Blender tests](../tests/blender_scene.py) run separately. |
 | Desktop editor, `BUILD_TESTING=ON` | [`olivia_dock`](../tests/dock.c) checks the [docking model](../src/editor/dock.h) without a window. Open panels fill the work area with disjoint frames and dividers. A drop exchanges slots. Cancel restores the previous sizes. Insufficient space yields no partial frames and preserves the layout for the next resize. |
+| Desktop editor workspace | [`olivia_workspace`](../tests/workspace.c) runs the editor screen under CTest with a sample catalog. It checks panel controls, local coordinates, focus, layout changes, mode transitions and reuse of unchanged output. |
 | Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher` and the private screen library](../cmake/Launcher.cmake). Testing adds [`olivia_launcher`](../tests/launcher.c) and [`olivia_launcher_screen`](../tests/launcher_screen.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 

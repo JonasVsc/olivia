@@ -1006,8 +1006,46 @@ static void record_overlay(frame *slot, const ui_output *overlay) {
     vkCmdDraw(cmd, 4, overlay->count, 0, 0);
 }
 
+static void set_viewport(VkCommandBuffer cmd, VkRect2D rect) {
+    const VkViewport viewport = {
+        .x = (float)rect.offset.x,
+        .y = (float)rect.offset.y + rect.extent.height,
+        .width = (float)rect.extent.width,
+        .height = -(float)rect.extent.height,
+        .maxDepth = 1.0f,
+    };
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &rect);
+}
+
+static void record_game(VkCommandBuffer cmd, const float *transform, VkRect2D rect) {
+    const mesh_resources *asset = &gpu.asset;
+    set_viewport(cmd, rect);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipeline);
+    vkCmdPushConstants(cmd, gpu.layout, gpu.stages, 0, gpu.transform_bytes, transform);
+    if (asset->index_count) {
+        const VkDeviceSize offsets[] = {0, asset->normal_offset};
+        const VkBuffer buffers[] = {asset->geometry.handle, asset->geometry.handle};
+        vkCmdBindVertexBuffers(cmd, 0, asset->draw_count ? 2 : 1, buffers, offsets);
+        vkCmdBindIndexBuffer(cmd, asset->geometry.handle, asset->index_offset, VK_INDEX_TYPE_UINT16);
+        if (!asset->draw_count) {
+            vkCmdDrawIndexed(cmd, asset->index_count, 1, 0, 0, 0);
+        }
+        for (uint32_t i = 0; i < asset->draw_count; ++i) {
+            const draw *range = &asset->draws[i];
+            vkCmdPushConstants(cmd, gpu.layout, gpu.stages, gpu.transform_bytes,
+                               sizeof range->material, range->material);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.layout,
+                                    0, 1, &range->textures, 0, NULL);
+            vkCmdDrawIndexed(cmd, range->index_count, 1, range->first_index, 0, 0);
+        }
+    } else {
+        vkCmdDraw(cmd, 3, 1, 0, 0);
+    }
+}
+
 static bool record_draw(frame *slot, VkImage output, VkImageView view,
-                        const float *transform, const ui_output *overlay) {
+                        const float *transform, const ui_output *overlay, const ui_rect *game) {
     const mesh_resources *asset = &gpu.asset;
     const VkCommandBuffer cmd = slot->commands;
     const VkCommandBufferBeginInfo begin = {
@@ -1081,37 +1119,18 @@ static bool record_draw(frame *slot, VkImage output, VkImageView view,
         .pColorAttachments = &attachment,
         .pDepthAttachment = asset->index_count ? &depth_attachment : NULL,
     };
-    const VkViewport viewport = {
-        .y = (float)gpu.extent.height,
-        .width = (float)gpu.extent.width,
-        .height = -(float)gpu.extent.height,
-        .maxDepth = 1.0f,
-    };
     vkCmdBeginRendering(cmd, &rendering);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.pipeline);
-    vkCmdSetViewport(cmd, 0, 1, &viewport);
-    vkCmdSetScissor(cmd, 0, 1, &rendering.renderArea);
-    vkCmdPushConstants(cmd, gpu.layout, gpu.stages, 0, gpu.transform_bytes, transform);
-    if (asset->index_count) {
-        const VkDeviceSize offsets[] = {0, asset->normal_offset};
-        const VkBuffer buffers[] = {asset->geometry.handle, asset->geometry.handle};
-        vkCmdBindVertexBuffers(cmd, 0, asset->draw_count ? 2 : 1, buffers, offsets);
-        vkCmdBindIndexBuffer(cmd, asset->geometry.handle, asset->index_offset, VK_INDEX_TYPE_UINT16);
-        if (!asset->draw_count) {
-            vkCmdDrawIndexed(cmd, asset->index_count, 1, 0, 0, 0);
-        }
-        for (uint32_t i = 0; i < asset->draw_count; ++i) {
-            const draw *range = &asset->draws[i];
-            vkCmdPushConstants(cmd, gpu.layout, gpu.stages, gpu.transform_bytes,
-                               sizeof range->material, range->material);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.layout,
-                                    0, 1, &range->textures, 0, NULL);
-            vkCmdDrawIndexed(cmd, range->index_count, 1, range->first_index, 0, 0);
-        }
-    } else {
-        vkCmdDraw(cmd, 3, 1, 0, 0);
+    if (!game) {
+        record_game(cmd, transform, rendering.renderArea);
+    } else if (game->width > 0 && game->height > 0 && game->x >= 0 && game->y >= 0 &&
+               (uint32_t)game->x + (uint32_t)game->width <= gpu.extent.width &&
+               (uint32_t)game->y + (uint32_t)game->height <= gpu.extent.height) {
+        record_game(cmd, transform, (VkRect2D){{game->x, game->y}, {game->width, game->height}});
     }
     if (overlay) {
+        if (game) {
+            set_viewport(cmd, rendering.renderArea);
+        }
         record_overlay(slot, overlay);
     }
     vkCmdEndRendering(cmd);
@@ -1188,7 +1207,7 @@ bool graphics_preview(const olivia_mesh *mesh, const olivia_pbr *surface,
     // and reuse the sole command buffer. Only read the coherent map after
     // the second fence signals. Shutdown frees the map with its allocation.
     const double start = platform_time_s();
-    const bool drawn = record_draw(slot, gpu.preview.handle, gpu.preview.view, transform, NULL) &&
+    const bool drawn = record_draw(slot, gpu.preview.handle, gpu.preview.view, transform, NULL, NULL) &&
                        submit_preview(slot);
     const double copy = platform_time_s();
     const bool ready = drawn && record_readback(slot->commands) && submit_preview(slot);
@@ -1205,7 +1224,7 @@ bool graphics_presented(void) {
     return gpu.presented;
 }
 
-bool graphics_draw(const float *transform, const ui_output *overlay) {
+bool graphics_draw(const float *transform, const ui_output *overlay, const ui_rect *game) {
     gpu.presented = false;
     if (gpu.unfinished.staging.handle) {
         return false;
@@ -1243,7 +1262,7 @@ bool graphics_draw(const float *transform, const ui_output *overlay) {
     if (result != VK_SUBOPTIMAL_KHR && !success(result, "acquire image")) {
         return false;
     }
-    if (!record_draw(current, gpu.images[index], gpu.targets[index].view, transform, overlay) ||
+    if (!record_draw(current, gpu.images[index], gpu.targets[index].view, transform, overlay, game) ||
         !success(vkResetFences(gpu.device, 1, &current->done), "reset frame fence")) {
         return false;
     }

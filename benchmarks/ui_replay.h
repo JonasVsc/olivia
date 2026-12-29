@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// Drive the same editor loop on either side of the panel migration.
+// Exercise the editor with the default docking layout.
 enum { UI_FRAMES = 360 };
 static double ui_times[UI_FRAMES][4];
 
@@ -20,9 +20,9 @@ static viewport_input replay_input(const char *mode, size_t frame, uint32_t *w, 
         return (viewport_input){.toggle = frame == 0};
     }
     if (!strcmp(mode, "steps") && frame) {
-        return (viewport_input){.pressed = true, .press_x = frame & 1 ? 299 : 131, .press_y = 281};
+        return (viewport_input){.pressed = true, .press_x = frame & 1 ? 930 : 744, .press_y = 165};
     }
-    return (viewport_input){.panel = frame == 0 && strcmp(mode, "hidden") != 0};
+    return (viewport_input){.panel = frame == 0 && !strcmp(mode, "hidden")};
 }
 
 static void replay_report(void) {

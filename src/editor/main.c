@@ -1,8 +1,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
 #include "session.h"
-#include "panel.h"
-#include "browser.h"
+#include "workspace.h"
 #include "blender.h"
 #include "../graphics/graphics.h"
 
@@ -33,11 +32,8 @@ static void title(const session *s, bool restart, bool dirty) {
 }
 
 static int run(session *s, module **active, asset_update **asset, double start_s) {
-    static panel inspector;
-    static browser content;
-    catalog assets = {0};
+    static workspace edit;
     blender_job *jobs = NULL;
-    bool browsing = false, loaded = false;
     static ui_context hud;
     const ui_provider *provider = (*active)->ui;
     if (provider && ui_load(&hud, provider->screen).reason) {
@@ -104,7 +100,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
                 }
             }
             if (was_pending != (pending != NULL)) {
-                title(s, pending && s->playing, inspector.dirty);
+                title(s, pending && s->playing, edit.inspector.dirty);
             }
         }
         asset_update *update = *asset ? reload_poll_asset() : NULL;
@@ -125,8 +121,26 @@ static int run(session *s, module **active, asset_update **asset, double start_s
 #ifdef OLIVIA_BENCHMARK
         const double ui_start = platform_time_s();
 #endif
-        const bool dirty = inspector.dirty;
+        const bool dirty = edit.inspector.dirty;
         const ui_output *overlay = NULL;
+        viewport_input viewport = mouse;
+        if (s->playing == mouse.toggle) {
+            viewport = workspace_update(&edit, mouse, w, h, s->model, reload_scene_path(),
+                                        !session_mesh(s), "content-" OLIVIA_CONFIG ".txt");
+            mouse.toggle = viewport.toggle;
+            if (edit.content.activated) {
+                const catalog_item *item = edit.content.selected;
+                const char *error = blender_open(&jobs, &edit.assets, item,
+                                                  edit.inspector.dirty ? reload_scene_path() : NULL);
+                if (error) {
+                    fprintf(stderr, "%s: %s\n", item->path, error);
+                    browser_error(&edit.content, item->label, error);
+                }
+            } else if (blender_failed && edit.docks.open[DOCK_BROWSER]) {
+                browser_error(&edit.content, "See terminal for asset path",
+                              "Blender exited with an error");
+            }
+        }
         if (provider && s->playing && !mouse.toggle) {
             const bool resized = ui_layout(&hud, w, h, 1);
             if (!resized && !swapped) {
@@ -138,43 +152,6 @@ static int run(session *s, module **active, asset_update **asset, double start_s
         } else if (provider && mouse.toggle) {
             (void)ui_route(&hud, (ui_input){.cancel = true});
         }
-        // Apply clicks before composing this frame. Discard any click in
-        // the same input batch as a transition into or out of Play.
-        viewport_input viewport = mouse;
-        if (s->playing == mouse.toggle) {
-            viewport_input input = mouse.toggle ? (viewport_input){.toggle = true} : mouse;
-            if (input.browser) {
-                browsing = !browsing;
-                inspector.visible = false;
-                (void)ui_route(&inspector.ui, (ui_input){.cancel = true});
-                if (browsing) {
-                    loaded = catalog_load(&assets, "content-" OLIVIA_CONFIG ".txt");
-                }
-            } else if (input.panel && s->model) {
-                browsing = false;
-            }
-            if (browsing || input.browser) {
-                // Also consume clicks batched with F3, including on close.
-                viewport = (viewport_input){.toggle = mouse.toggle};
-            }
-            if (browsing) {
-                overlay = browser_update(&content, loaded ? &assets : NULL, input, w, h,
-                                         input.browser || input.toggle);
-                if (content.activated) {
-                    const char *error = blender_open(&jobs, &assets, content.selected,
-                                                     inspector.dirty ? reload_scene_path() : NULL);
-                    if (error) {
-                        fprintf(stderr, "%s: %s\n", content.selected->path, error);
-                        overlay = browser_error(&content, content.selected->label, error);
-                    }
-                } else if (blender_failed) {
-                    overlay = browser_error(&content, "See terminal for asset path",
-                                            "Blender exited with an error");
-                }
-            } else if (s->model && !input.browser) {
-                overlay = panel_update(&inspector, input, w, h, s->model, reload_scene_path());
-            }
-        }
         const double now = platform_time_s();
         double elapsed = now - previous;
 #ifdef OLIVIA_BENCHMARK
@@ -182,19 +159,29 @@ static int run(session *s, module **active, asset_update **asset, double start_s
             elapsed = 1.0 / 60;
         }
 #endif
-        const float *t = session_frame(s, viewport, keys, elapsed, w, h);
+        const bool in_view = s->playing == mouse.toggle && edit.viewport.width;
+        const float *t = session_frame(s, viewport, keys, elapsed,
+                                       in_view ? (uint32_t)edit.viewport.width : w,
+                                       in_view ? (uint32_t)edit.viewport.height : h);
+        if (!s->playing && w && h) {
+            overlay = workspace_draw(&edit);
+            if (!overlay) {
+                result = EXIT_FAILURE;
+                break;
+            }
+        }
         if (s->playing && provider) {
             ui_layout(&hud, w, h, 1);
             overlay = ui_read(&hud, provider, s->state);
         }
         previous = now;
-        if (mouse.toggle || selected != s->selected || inspector.dirty != dirty) {
-            title(s, pending && s->playing, inspector.dirty);
+        if (mouse.toggle || selected != s->selected || edit.inspector.dirty != dirty) {
+            title(s, pending && s->playing, edit.inspector.dirty);
         }
 #ifdef OLIVIA_BENCHMARK
         const double submit = platform_time_s();
 #endif
-        if (!graphics_draw(t, overlay)) {
+        if (!graphics_draw(t, overlay, s->playing ? NULL : &edit.viewport)) {
             result = EXIT_FAILURE;
             break;
         }
@@ -239,7 +226,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
         }
     }
     reload_release(pending);
-    catalog_close(&assets);
+    catalog_close(&edit.assets);
     blender_close(jobs);
     return result;
 }

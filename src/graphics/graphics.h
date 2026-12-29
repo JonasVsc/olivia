@@ -40,8 +40,10 @@ enum {
 bool graphics_ui_init(void);
 
 // Borrow the frame and optional prepared UI for this call. Preserve
-// context addresses and generations until graphics_shutdown.
-bool graphics_draw(const float *transform, const ui_output *overlay);
+// context addresses and generations until graphics_shutdown. A null game
+// rectangle fills the window. An empty rectangle hides the game. The UI
+// always uses the entire window. Borrow the rectangle only for this call.
+bool graphics_draw(const float *transform, const ui_output *overlay, const ui_rect *game);
 // False when the last draw was skipped, including during a resize.
 bool graphics_presented(void);
 void graphics_shutdown(void);

@@ -5,7 +5,7 @@ Blender, and developers edit and play a game without restarting the editor
 after each code change. Keep compilation, loading and frame times low as
 each capability lands.
 
-Tasks 004 through 018 are complete.
+Tasks 004 through 019 are complete.
 See the [specification](specification.md)
 for current behavior and the [task log](tasks/README.md) for verified results.
 
@@ -28,6 +28,7 @@ for current behavior and the [task log](tasks/README.md) for verified results.
 | [016](tasks/016.md) | Project assets in Olivia Editor | [Browse project assets](README.md#browse-project-assets) with **F3** and select a mesh or scene. |
 | [017](tasks/017.md) | Blender editing from the Content Browser | [Open a mesh or scene in Blender](README.md#open-an-asset-in-blender), save a scene placement and reopen the editor. |
 | [018](tasks/018.md) | Editor docking model | Run [the docking test](tasks/018.md#verification) to move, close, reopen and resize panels without a window. |
+| [019](tasks/019.md) | Dockable editor workspace | [Arrange the editor panels](README.md#arrange-the-editor-panels), edit the scene and return from Play to the same layout. |
 
 ## Keep projects independent
 

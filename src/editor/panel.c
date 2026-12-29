@@ -58,10 +58,10 @@ static void hierarchy(screen *p, const scene *s, uint32_t selected, uint32_t par
         }
         const bool active = node->id == selected;
         const int y = *top + h / 2;
-        button(p, (ui_rect){20, *top, 304, h}, PANEL_SELECT, node->id,
-               node->name, x + 2, active ? MINT : INK, active ? SELECTED : BACK);
+        button(p, (ui_rect){0, *top, 0, h}, PANEL_SELECT, node->id,
+               node->name, x + 22, active ? MINT : INK, active ? SELECTED : BACK);
         if (active) {
-            box(p, 20, *top, 4, h, MINT);
+            box(p, 0, *top, 4, h, MINT);
         }
         if (parent) {
             box(p, x - 8, y - h / 2, 2, h / 2, BUTTON);
@@ -74,7 +74,61 @@ static void hierarchy(screen *p, const scene *s, uint32_t selected, uint32_t par
             box(p, x, y - 6, 6, 2, MUTED);
         }
         *top += h;
-        hierarchy(p, s, selected, node->id, x + (x < 66 ? 16 : 10), top, h);
+        hierarchy(p, s, selected, node->id, x + 10, top, h);
+    }
+}
+
+static void prepare_tree(panel *p, const scene *model, bool triangle, int width, int height) {
+    screen controls;
+    controls.count = 0;
+    int d = 1;
+    if (model) {
+        for (size_t i = 0; i < model->count; ++i) {
+            const int needed = 34 + 10 * ((int)model->count - 1) + 12 * (int)strlen(model->nodes[i].name);
+            if (needed > width || height < (int)model->count * 24) {
+                d = 2;
+            }
+        }
+    }
+    box(&controls, 0, 0, 0, 0, BACK);
+    if (model) {
+        int top = 0;
+        const int h = height * d / (int)model->count;
+        hierarchy(&controls, model, p->selected, 0, 12, &top, h > 38 ? 38 : h);
+    } else {
+        box(&controls, 14, 13, 10, 10, GOLD);
+        text(&controls, 36, 18, triangle ? "Triangle" : "Mesh", INK);
+    }
+    const ui_error error = ui_load(&p->tree, (ui_screen){controls.nodes, controls.count, 0});
+    if (error.reason) {
+        fprintf(stderr, "Outliner %u: %s\n", error.id, error.reason);
+        return;
+    }
+    ui_layout(&p->tree, width, height, d);
+}
+
+void outliner_update(panel *p, viewport_input input, uint32_t width,
+                     uint32_t height, const scene *model, bool triangle) {
+    if (!width || !height) {
+        ui_layout(&p->tree, 0, 0, 1);
+        return;
+    }
+    if (model && !p->selected) {
+        p->selected = model->mesh;
+    }
+    if (!p->tree.count || p->tree.width != width || p->tree.height != height) {
+        if (input.cancel) {
+            (void)ui_route(&p->tree, (ui_input){.cancel = true});
+        }
+        prepare_tree(p, model, triangle, width, height);
+        return;
+    }
+    const ui_action action = ui_route(&p->tree, viewport_ui(input));
+    if (action.code == PANEL_SELECT) {
+        p->selected = action.object;
+        p->selection_changed = true;
+        p->error = NULL;
+        prepare_tree(p, model, triangle, width, height);
     }
 }
 
@@ -107,90 +161,78 @@ static void refresh(panel *p, const scene *s) {
                   0xff000000 | (p->dirty ? MINT : BUTTON));
 }
 
-static void inspector(screen *p, const scene *s, const panel *state, int top) {
-    const scene_node *node = scene_find(s, state->selected);
-    const scene_node *parent = scene_find(s, node->parent);
-    box(p, 12, top, 320, 44, FIELD);
-    text(p, 28, top + 22, "Inspector", MUTED);
-    text(p, 318 - (int)strlen(node->name) * 12, top + 22, node->name, INK);
-    // Pack up to eight hierarchy rows while keeping Save in the same place.
-    const int h = (472 - top - 44) / 8;
-    const int y = top + 44 + h / 2;
-    text(p, 28, y, "Parent", MUTED);
-    if (parent) {
-        button(p, (ui_rect){108, y - h / 2 + 2, 210, h - 4}, PANEL_PARENT, 0,
-               parent->name, 8, INK, BUTTON);
-        for (int i = 0; i < 3; ++i) {
-            box(p, 300 + i * 2, y - 2 + 2 * i, 10 - 4 * i, 2, MINT);
-        }
-    } else {
-        text(p, 116, y, "None", MUTED);
-    }
-    if (state->choosing) {
-        int row = y;
-        for (size_t i = 0; i < s->count; ++i) {
-            const scene_node *group = &s->nodes[i];
-            if (scene_can_parent(s, node->id, group->id)) {
-                row += h;
-                const bool current = node->parent == group->id;
-                button(p, (ui_rect){108, row - h / 2, 210, h}, PANEL_ASSIGN, group->id,
-                       group->name, 8, current ? MINT : INK, current ? SELECTED : FIELD);
-            }
-        }
-        return;
-    }
-    text(p, 28, y + h, "Local (m)", MUTED);
-    text(p, 210, y + h, "Step 0.05", MUTED);
-    static const char *const fields[] = {"X", "Y", "Z", "Scale"};
-    for (int i = 0; i < 4; ++i) {
-        const int row = y + (i + 2) * h;
-        const int edge = row - h / 2 + 2;
-        text(p, 28, row, fields[i], colors[i]);
-        const uint32_t row_id = 10 + i;
-        add(p, (ui_node){.kind = UI_ROW, .id = row_id, .x = 112, .y = edge,
-                         .width = 206, .height = h - 4, .gap = 2}, NULL);
-        add(p, (ui_node){.kind = UI_BUTTON, .parent = row_id, .width = 38,
-                         .id = PANEL_LESS, .action = PANEL_LESS, .object = i,
-                         .padding = 14}, "-");
-        add(p, (ui_node){.kind = UI_LABEL, .parent = row_id, .style = UI_FIELD, .padding = 1,
-                         .id = LOCAL, .object = i, .align = UI_CENTER}, NULL);
-        add(p, (ui_node){.kind = UI_BUTTON, .parent = row_id, .width = 38,
-                         .id = PANEL_MORE, .action = PANEL_MORE, .object = i,
-                         .padding = 14}, "+");
-    }
-    text(p, 28, y + 6 * h, "World XYZ (m)", MUTED);
-    for (int i = 0; i < 3; ++i) {
-        add(p, (ui_node){.kind = UI_LABEL, .id = WORLD, .object = i, .x = 25 + 98 * i,
-                         .y = y + 7 * h - 7, .width = 98, .height = 16, .align = UI_CENTER}, NULL);
-    }
-}
-
-static bool prepare(panel *state, const scene *s, bool small) {
+static bool prepare(panel *state, const scene *s, int width, int height) {
     screen controls;
     controls.count = 0;
     screen *p = &controls;
-    if (small) {
-        box(p, 0, 0, 192, 36, BACK);
-        text(p, 12, 18, "Enlarge window", GOLD);
+    const scene_node *node = scene_find(s, state->selected);
+    const scene_node *parent = scene_find(s, node->parent);
+    const int d = width >= 308 && height >= 240 ? 1 : 2;
+    const int w = width * d, bottom = height * d;
+    const int h = bottom / 10 > 40 ? 40 : bottom / 10;
+    box(p, 0, 0, 0, 0, BACK);
+    box(p, 0, 0, w, h, FIELD);
+    text(p, 12, h / 2, node->name, INK);
+    const int y = h + h / 2;
+    text(p, 12, y, "Parent", MUTED);
+    if (parent) {
+        button(p, (ui_rect){94, h + 2, w - 106, h - 4}, PANEL_PARENT, 0,
+               parent->name, 6, INK, BUTTON);
+        for (int i = 0; i < 3; ++i) {
+            box(p, w - 26 + i * 2, y - 2 + 2 * i, 10 - 4 * i, 2, MINT);
+        }
     } else {
-        box(p, 10, 10, 324, 520, BUTTON);
-        box(p, 12, 12, 320, 516, BACK);
-        text(p, 28, 36, "Hierarchy", MINT);
-        text(p, 234, 36, "F2 Hide", MUTED);
-        int top = 60;
-        hierarchy(p, s, state->selected, 0, 34, &top, s->count <= 4 ? 28 : 20);
-        inspector(p, s, state, top + 8);
-        box(p, 12, 472, 320, 2, BUTTON);
-        add(p, (ui_node){.kind = UI_LABEL, .id = INDICATOR, .x = 28, .y = 496,
-                         .width = 8, .height = 8}, NULL);
-        add(p, (ui_node){.kind = UI_LABEL, .id = STATUS, .x = 46, .y = 493, .height = 16}, NULL);
-        button(p, (ui_rect){216, 482, 102, 36}, PANEL_SAVE, 0, "Save", 28, INK, BUTTON);
+        text(p, 100, y, "None", MUTED);
     }
+    if (state->choosing) {
+        int row = 2 * h;
+        for (size_t i = 0; i < s->count; ++i) {
+            const scene_node *group = &s->nodes[i];
+            if (scene_can_parent(s, node->id, group->id)) {
+                const bool current = node->parent == group->id;
+                button(p, (ui_rect){94, row, w - 106, h}, PANEL_ASSIGN, group->id,
+                       group->name, 6, current ? MINT : INK, current ? SELECTED : FIELD);
+                row += h;
+            }
+        }
+    } else {
+        text(p, 12, y + h, "Local (m)", MUTED);
+        text(p, w - 120, y + h, "Step 0.05", MUTED);
+        static const char *const fields[] = {"X", "Y", "Z", "Scale"};
+        for (int i = 0; i < 4; ++i) {
+            const int row = y + (i + 2) * h;
+            text(p, 12, row, fields[i], colors[i]);
+            const uint32_t id = 10 + i;
+            add(p, (ui_node){.kind = UI_ROW, .id = id, .x = 82, .y = row - h / 2 + 2,
+                             .width = w - 94, .height = h - 4, .gap = 2}, NULL);
+            add(p, (ui_node){.kind = UI_BUTTON, .parent = id, .width = 36,
+                             .id = PANEL_LESS, .action = PANEL_LESS, .object = i,
+                             .align = UI_CENTER}, "-");
+            add(p, (ui_node){.kind = UI_LABEL, .parent = id, .style = UI_FIELD,
+                             .id = LOCAL, .object = i, .align = UI_CENTER}, NULL);
+            add(p, (ui_node){.kind = UI_BUTTON, .parent = id, .width = 36,
+                             .id = PANEL_MORE, .action = PANEL_MORE, .object = i,
+                             .align = UI_CENTER}, "+");
+        }
+        text(p, 12, y + 6 * h, "World XYZ (m)", MUTED);
+        for (int i = 0; i < 3; ++i) {
+            add(p, (ui_node){.kind = UI_LABEL, .id = WORLD, .object = i, .x = w / 3 * i,
+                             .y = y + 7 * h - 7, .width = w / 3, .height = 16,
+                             .align = UI_CENTER}, NULL);
+        }
+    }
+    const int footer = bottom - h;
+    box(p, 0, footer, w, d, BUTTON);
+    add(p, (ui_node){.kind = UI_LABEL, .id = INDICATOR, .x = 12, .y = footer + h / 2 - 4,
+                     .width = 8, .height = 8}, NULL);
+    add(p, (ui_node){.kind = UI_LABEL, .id = STATUS, .x = 30, .y = footer, .height = h}, NULL);
+    button(p, (ui_rect){w - 100, footer + 2, 88, h - 4}, PANEL_SAVE, 0, "Save", 20, INK, BUTTON);
     const ui_error error = ui_load(&state->ui, (ui_screen){p->nodes, p->count, 0});
     if (error.reason) {
         fprintf(stderr, "Inspector %u: %s\n", error.id, error.reason);
         return false;
     }
+    ui_layout(&state->ui, width, height, d);
     return true;
 }
 
@@ -210,9 +252,7 @@ static void press(panel *p, scene *s, const char *path, ui_action action) {
         return;
     }
     p->error = NULL;
-    if (action.code == PANEL_SELECT) {
-        p->selected = action.object;
-    } else if (action.code == PANEL_PARENT) {
+    if (action.code == PANEL_PARENT) {
         p->choosing = !choosing;
     } else if (action.code == PANEL_SAVE) {
         if (p->dirty) {
@@ -246,43 +286,42 @@ static void press(panel *p, scene *s, const char *path, ui_action action) {
 
 const ui_output *panel_update(panel *p, viewport_input input, uint32_t width,
                               uint32_t height, scene *model, const char *path) {
-    if (input.panel) {
-        p->visible = !p->visible;
-    }
-    if (!p->visible || !width || !height) {
-        (void)ui_route(&p->ui, (ui_input){.cancel = true});
+    if (!model || !width || !height) {
+        p->choosing = false;
+        ui_layout(&p->ui, 0, 0, 1);
         return NULL;
     }
     if (!p->selected) {
         p->selected = model->mesh;
+    }
+    if (!p->saved_size) {
         p->saved_size = scene_encode(model, p->saved);
     }
-    const bool small = width < 167 || height < 265;
-    const int divisor = width >= 664 && height >= 530 ? 1 : 2;
-    const bool resized = p->ui.width != width || p->ui.height != height;
-    bool rebuild = input.panel || input.toggle || resized || !p->ui.count;
-    if (rebuild) {
+    bool rebuild = p->selection_changed || p->ui.width != width || p->ui.height != height;
+    p->selection_changed = false;
+    if (rebuild || input.cancel) {
+        rebuild |= p->choosing;
         p->choosing = false;
         (void)ui_route(&p->ui, (ui_input){.cancel = true});
-    } else if (!small) {
+    } else {
         const ui_action action = ui_route(&p->ui, viewport_ui(input));
-        if (action.code || (input.pressed && p->choosing && !input.cancel)) {
+        if (action.code || (input.pressed && p->choosing)) {
             const bool choosing = p->choosing;
             press(p, model, path, action);
-            rebuild = choosing != p->choosing || action.code == PANEL_SELECT;
+            rebuild = choosing != p->choosing;
+            if (action.code == PANEL_ASSIGN && p->tree.width && p->tree.height) {
+                prepare_tree(p, model, false, p->tree.width, p->tree.height);
+            }
             if (!rebuild) {
                 refresh(p, model);
             }
         }
     }
     if (rebuild) {
-        if (!prepare(p, model, small)) {
+        if (!prepare(p, model, width, height)) {
             return NULL;
         }
-        ui_layout(&p->ui, width, height, divisor);
-        if (!small) {
-            refresh(p, model);
-        }
+        refresh(p, model);
     }
     return ui_draw(&p->ui, NULL);
 }

@@ -8,8 +8,9 @@ or open an existing one, [start Olivia Launcher](#manage-games-in-olivia-launche
 The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
-Press **F3** in the editor to [browse project assets](#browse-project-assets)
-and [open them in Blender](#open-an-asset-in-blender).
+[Arrange the editor panels](#arrange-the-editor-panels),
+[browse project assets](#browse-project-assets) and
+[open them in Blender](#open-an-asset-in-blender).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
 The launcher, inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
@@ -107,14 +108,15 @@ ctest --test-dir build/006/editor --output-on-failure --no-tests=error
 .\build\006\editor\olivia_editor.exe build/006/editor
 ```
 
-Expect `38 vertices, 204 indices` on first preparation and eight passing
+Expect `38 vertices, 204 indices` on first preparation and nine passing
 tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game`,
-`olivia_session`, `olivia_dock`, `olivia_catalog`, `olivia_browser` and `olivia_blender`.
+`olivia_session`, `olivia_dock`, `olivia_workspace`, `olivia_catalog`,
+`olivia_browser` and `olivia_blender`.
 On Linux, use the same CMake options and launch
 `./build/006/editor/olivia` or `./build/006/editor/olivia_editor build/006/editor`.
 
 1. Look for an orange arrow pointing up with a tab on the right. At
-   960 × 540, the blue plaque behind it spans about 234 pixels.
+   960 × 540 in **Play**, the blue plaque behind it spans about 234 pixels.
 2. In the editor, press **F5** to enter **Play**. The standalone game
    and browser start in play. Hold **D** or **Right** for one second
    to see the space between the solids. Continue another second until
@@ -154,18 +156,19 @@ ctest --test-dir build/007/web --output-on-failure --no-tests=error
 node tools/serve.mjs build/007/web
 ```
 
-Expect 6,433 vertices, 35,718 indices and the same eight desktop and
+Expect 6,433 vertices, 35,718 indices and the same nine desktop and
 two web tests as the marker. Close each window to launch the next
 program. Open the [browser viewer](http://127.0.0.1:8153/) and stop the
 server with **Ctrl+C** when done.
 
 ![WebGPU capture with teal ceramic, polished and rough copper above a two-row color chart](reference.png)
 
-1. Compare the initial views at 960 × 540. The middle sphere has a
+1. Press **F5** in the editor. Compare the initial views at 960 × 540
+   in **Play**. The middle sphere has a
    narrow bright reflection. The right one has a broader, dimmer
    reflection. Check the red tile at top left and the fine checkerboard
    below the gray row.
-2. Press **F5** in the editor. Hold **Right** to see the reflections
+2. Hold **Right** to see the reflections
    move across the surfaces and the spheres overlap. The single-sided
    chart disappears from behind. Press **F5** again to reset.
 3. Follow the [capture and export instructions](../examples/mesh_viewer/README.md#compare-reference-images)
@@ -216,19 +219,43 @@ failure and retry check in a scratch project, run
 [`./tests/reload.ps1`](../tests/reload.ps1) from the same directory in
 Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in Play`.
 
+## Arrange the editor panels
+
+Start a [viewer with a scene](#edit-and-save-a-scene). In **Edit**, select
+an object in the **Outliner** on the left. Change its position in the
+**Inspector** on the right and watch the **Viewport** in the center.
+The **Content Browser** shows the project's assets below.
+
+![Olivia Editor with Marker selected in the Outliner, the game between the side panels and seven assets below](workspace.png)
+
+1. Drag a panel by its title. Release over another panel to swap their
+   positions. The green outline previews the destination. Release outside
+   the window to leave both panels in place.
+2. Drag the divider between panels to resize them. If the window is too
+   small for the open panels, enlarge it or hide a panel from the toolbar.
+3. Click **x** to close any panel, including the **Viewport**. Click
+   its name in the toolbar to reopen it. You can close every panel.
+   Click **Reset** to restore the initial layout and keep your edits.
+4. Click **Play F5** or press **F5** to run the game in the entire
+   window. Press **F5** to return to your layout. Closing the editor
+   resets the layout and discards unsaved scene edits.
+
+In a project without a scene, the **Outliner** identifies the triangle
+or mesh and the **Inspector** is unavailable. In the minimal game,
+drag the triangle directly in the **Viewport**.
+
 ## Browse project assets
 
 1. Start the [mesh viewer in Olivia Editor](#orbit-a-blender-mesh).
-   Press **F3** in **Edit**. Look for `desktop-marker.omesh`,
+   In the **Content Browser**, look for `desktop-marker.omesh`,
    `marker.oscene`, `marker.blend` and `marker.glb`. You can also see the
    reference art in the same project even when the game uses the marker.
-2. Hover or press **Tab** to check the path below the list. Use **Next**
+2. Hover to check a path, or click the panel title and press **Tab**.
+   The path appears below the list. Use **Next**
    and **Prev** for projects with more than eight assets. Click once or
    press **Enter** on a focused row to open it in Blender.
 3. Press **F3** to hide the browser. Reopen it to pick up new files.
-   **F2** switches to the inspector in a project with a configured scene.
-   **F5** hides the panels during **Play** and restores the last panel
-   when you return to **Edit**.
+   **F2** toggles the inspector independently in a project with a scene.
 
 If the browser reports a read error, check access to the project folders
 and reconfigure the editor build to regenerate its
@@ -250,7 +277,7 @@ installation path. If you see **Cannot start Blender**, check that path
 and restart the editor.
 
 1. Build and open a [viewer copy with a scene](#edit-and-save-a-scene).
-   In **Edit**, press **F3** and click `desktop-marker.omesh`. Blender
+   In **Edit**, click `desktop-marker.omesh`. Blender
    opens `marker.blend` with the Olivia exporter. Follow the
    [export steps](#reload-a-blender-edit-during-play) to update the mesh.
    If the source is missing, Blender imports the GLB. Save that import as a
@@ -264,7 +291,7 @@ and restart the editor.
    saves positions, uniform scales, names and parents. Edit geometry
    through the mesh row. Blender's **Ctrl+S** saves a separate `.blend`
    and disables scene saving for that session.
-4. Reopen the project in Olivia Editor. Press **F2** and check that
+4. Reopen the project in Olivia Editor. In the **Inspector**, check that
    **Marker** has local X of 0.10 m. If the inspector reports
    **File changed**, note your pending values before closing, reopen
    the project and reapply the edits you want to keep.
@@ -285,24 +312,22 @@ ctest --test-dir build/009/editor --output-on-failure --no-tests=error
 ./build/009/editor/olivia_editor.exe build/009/editor
 ```
 
-Expect eleven passing tests, including `olivia_scene`, `olivia_session`,
-`olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size, the arrow starts
-in the middle of a blue plaque about 234 pixels wide.
+Expect twelve passing tests, including `olivia_scene`, `olivia_session`,
+`olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size,
+the arrow starts in the middle of a blue plaque about 130 pixels wide.
 
-1. Press **F2** in **Edit**. Select **Marker** in **Hierarchy**.
+1. In **Edit**, select **Marker** in the **Outliner**.
    Click **+** beside **X** twice. Both local and world X should read 0.10 m.
 2. Open **Parent** and choose **Offset**. The marker moves under the
    group in the tree. Local X stays at 0.10 m and world X becomes 0.30 m.
 3. Select **Offset** and click **−** beside **Scale** ten times to reach
    0.50. Select **Marker** again. World X now reads 0.25 m. The plaque
-   should be about 125 pixels wide and centered near x = 542.
+   should shrink and move right of the center of the **Viewport**.
 4. Press **F5** to orbit in **Play**, then **F5** to return to **Edit**.
    Check that the panel still shows **Unsaved**. Click **Save** and
    wait for **Saved** before closing. Closing discards unsaved changes.
-5. Repeat the editor launch command and press **F2**. Compare the tree,
-   values and placement with this capture. Press **F2** to hide the panel.
-
-![Reopened scene showing Marker under Offset, local X 0.10 and world X 0.25](inspector.png)
+5. Repeat the editor launch command. Check that **Marker** still appears
+   under **Offset** with local X of 0.10 m and world X of 0.25 m.
 
 **Save** writes `build/009/viewer/marker.oscene`. If **Save failed**
 appears, check the terminal for the path, release any lock and click
@@ -336,15 +361,15 @@ ctest --test-dir build/012/editor --output-on-failure --no-tests=error
 ./build/012/editor/olivia_ui_check.exe 960 540 3
 ```
 
-Expect twelve passing tests. Look for `clicked=3 action=1`, **Azimuth
+Expect thirteen passing tests. Look for `clicked=3 action=1`, **Azimuth
 0.00** and **Reset view**. Omit the last argument to dump each control's
 ID, text, bounds, clip, focus and action without clicking. Try 480 × 270
 to check a smaller viewport.
 
 ![Game HUD with azimuth at zero and Reset view above the marker](hud.png)
 
-1. Run `./build/012/editor/olivia_editor.exe build/012/editor`. Press
-   **F2** and edit the marker. Press **F5**, orbit with **Right** and
+1. Run `./build/012/editor/olivia_editor.exe build/012/editor`.
+   Edit the marker in the inspector. Press **F5**, orbit with **Right** and
    release the key. The game shows the current azimuth in degrees.
 2. In the copy of [hud.c](../examples/mesh_viewer/hud.c), move the
    entire `HUD_RESET` initializer above `HUD_ANGLE` and rename its label
@@ -410,8 +435,8 @@ $blender = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe'
 
 4. From another Developer PowerShell at the root, run
    `./build/010/editor/olivia.exe`. Close it, then run
-   `./build/010/editor/olivia_editor.exe build/010/editor`. Leave the
-   inspector hidden. Compare both initial views with Blender.
+   `./build/010/editor/olivia_editor.exe build/010/editor`. Press **F5**
+   to use the full window. Compare both initial views with Blender.
 5. Close the editor. In Blender, change **Polished copper** roughness
    from 0.25 to 0.75. Choose **File > Export > Export to Olivia** in
    Object Mode, then click **Refresh**. Reopen the game and editor.
@@ -557,7 +582,7 @@ ctest --test-dir build/my-editor --output-on-failure --no-tests=error
 .\build\my-editor\olivia_editor.exe build/my-editor
 ```
 
-Expect six passing tests, `olivia_game`, `olivia_session`, `olivia_dock`,
+Expect seven passing tests, `olivia_game`, `olivia_session`, `olivia_dock`, `olivia_workspace`,
 `olivia_catalog`, `olivia_browser` and `olivia_blender`. On Linux,
 use the same CMake options with absolute paths to the game and Olivia,
 then run `./build/my-editor/olivia_editor build/my-editor`. From either system
@@ -608,3 +633,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   `ctest --test-dir build/my-editor -R '^olivia_dock$' --output-on-failure --no-tests=error`
   after the [editor build](#open-an-independent-game-in-the-editor)
   to check panel movement and resizing without a window.
+  [Task 019](plans/019.md) covers the [editor workspace](#arrange-the-editor-panels).

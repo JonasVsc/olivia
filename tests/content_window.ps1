@@ -122,8 +122,7 @@ $dpi = [ContentWindow]::SetThreadDpiAwarenessContext(-4)
 try {
     Wait-EditorLine 'Opened Edit'
     $window = [ContentWindow]::Find($process.Id)
-    Send-EditorKey 114 # F3
-    Send-EditorClick 150 120
+    Send-EditorClick 150 408 # First row in the bottom Content Browser
     Wait-EditorLine 'Input Edit'
     Wait-BlenderLaunch @('--disable-autoexec', '--python-exit-code', '1', "$game/marker.blend",
                          '--python', "$work/tools/blender.py")
@@ -132,11 +131,12 @@ try {
     Wait-BlenderLaunch @('--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
                          '--python', "$work/tools/blender_scene.py", '--', "$game/marker.glb",
                          "$game/marker.oscene", 'marker')
-    Send-EditorKey 113 # F2
-    Send-EditorClick 299 281 # Increase X without saving
+    Send-EditorClick 930 165 # Increase X without saving
     Wait-EditorLine 'Input Edit'
+    Send-EditorKey 113 # Hide Inspector with edits pending
+    Send-EditorKey 114 # Hide and reopen the browser
     Send-EditorKey 114
-    Send-EditorClick 150 158
+    Send-EditorClick 150 432
     Wait-EditorLine 'marker.oscene: Save inspector changes first'
     Wait-EditorLine 'Input Edit'
     Send-EditorMessage 16

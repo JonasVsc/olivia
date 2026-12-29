@@ -123,7 +123,7 @@ int main(void) {
 #ifdef OLIVIA_UI
         overlay = ui_read(&hud, provider, NULL);
 #endif
-        if (!graphics_draw(transform, overlay)) {
+        if (!graphics_draw(transform, overlay, NULL)) {
             result = EXIT_FAILURE;
             break;
         }

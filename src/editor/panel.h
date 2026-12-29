@@ -9,17 +9,20 @@ enum { PANEL_SELECT = 1, PANEL_PARENT, PANEL_ASSIGN, PANEL_LESS, PANEL_MORE, PAN
 
 typedef struct panel {
     uint32_t selected;
-    bool visible, dirty, choosing;
+    bool dirty, choosing, selection_changed;
     const char *error;
     unsigned char saved[SCENE_MAX_BYTES];
     size_t saved_size;
-    ui_context ui;
+    ui_context ui, tree;
 } panel;
 
-// Zero-initialize once per project. Call in Edit with a loaded scene and
-// its project path. Only this panel edits the scene. Borrow the overlay
-// until the next call (null when hidden). Failed saves keep edits pending.
+// Zero-initialize once per project. In Edit call outliner_update before
+// panel_update. Use local coordinates and zero dimensions for hidden panes.
+// Both views borrow the same model. A null model shows only the primitive
+// in the Outliner. Failed saves keep edits pending.
+void outliner_update(panel *p, viewport_input input, uint32_t width,
+                     uint32_t height, const scene *model, bool triangle);
 const ui_output *panel_update(panel *p, viewport_input input, uint32_t width,
-                                     uint32_t height, scene *model, const char *path);
+                              uint32_t height, scene *model, const char *path);
 
 #endif

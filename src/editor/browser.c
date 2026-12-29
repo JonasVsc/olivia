@@ -4,7 +4,7 @@
 #include <string.h>
 
 enum {
-    BACK = 0x131c28, FIELD = 0x1f2c3d, LINE = 0x33465e, SELECTED = 0x164049,
+    BACK = 0x131c28, FIELD = 0x1f2c3d, SELECTED = 0x164049,
     INK = 0xe7eff9, MUTED = 0xa7bada, MINT = 0x69e5cc, GOLD = 0xffc373, RED = 0xff918f,
 };
 
@@ -50,10 +50,10 @@ static void label(screen *s, int x, int y, int w, int h, ui_align align,
                      .align = align, .foreground = 0xff000000 | color}, text);
 }
 
-static void page_button(screen *s, int x, uint32_t id, const char *title, bool enabled) {
+static void page_button(screen *s, int x, int y, uint32_t id, const char *title, bool enabled) {
     add(s, (ui_node){.id = id, .kind = enabled ? UI_BUTTON : UI_LABEL,
-                     .action = enabled ? id : 0, .x = x, .y = 482,
-                     .width = 88, .height = 36, .align = UI_CENTER,
+                     .action = enabled ? id : 0, .x = x, .y = y,
+                     .width = 60, .height = 36, .align = UI_CENTER,
                      .foreground = enabled ? 0 : 0xff8195ae,
                      .background = enabled ? 0 : 0xff000000 | FIELD}, title);
 }
@@ -124,69 +124,62 @@ static void paint_selection(browser *b, const catalog *list) {
     details(b, b->selected);
 }
 
-static void assets(screen *s, const browser *b, const catalog *list) {
+static void assets(screen *s, const browser *b, const catalog *list, int w, int h, bool wide) {
     char text[UI_LABEL_BYTES];
-    snprintf(text, sizeof text, "%zu asset%s", list->count, list->count == 1 ? "" : "s");
-    box(s, 12, 62, 448, 34, FIELD);
-    label(s, 32, 62, 72, 34, UI_CENTER, "Type", MUTED);
-    label(s, 116, 62, 60, 34, UI_START, "Name", MUTED);
-    label(s, 176, 62, 268, 34, UI_END, text, MUTED);
-
     const size_t count = visible_rows(b, list);
+    const int cell = wide ? w / 2 : w;
+    const int footer = h - (wide ? 48 : 96);
+    const int rows = wide ? 4 : ROWS;
+    const int step = footer / rows > 40 ? 40 : footer / rows;
     for (uint32_t i = 0; i < count; ++i) {
         const asset_kind kind = list->items[b->first + i].kind;
-        const int y = 102 + 38 * (int)i;
+        const int x = ((int)i / rows) * cell + 6;
+        const int y = ((int)i % rows) * step;
         add(s, (ui_node){.kind = UI_BUTTON, .id = BROWSER_SELECT, .object = i,
-                         .action = BROWSER_SELECT, .x = 20, .y = y, .width = 432,
-                         .height = 36, .padding = 96}, NULL);
-        add(s, (ui_node){.kind = UI_LABEL, .id = MARK, .object = i, .x = 20,
-                         .y = y, .width = 4, .height = 36}, NULL);
-        add(s, (ui_node){.kind = UI_LABEL, .x = 32, .y = y + 6, .width = 72,
-                         .height = 24, .align = UI_CENTER,
+                         .action = BROWSER_SELECT, .x = x, .y = y, .width = cell - 12,
+                         .height = step - 1, .padding = 96}, NULL);
+        add(s, (ui_node){.kind = UI_LABEL, .id = MARK, .object = i, .x = x,
+                         .y = y, .width = 4, .height = step - 1}, NULL);
+        add(s, (ui_node){.kind = UI_LABEL, .x = x + 12, .y = y + 2, .width = 72,
+                         .height = step - 5, .align = UI_CENTER,
                          .foreground = 0xff000000 | types[kind].ink,
                          .background = 0xff000000 | types[kind].fill}, types[kind].name);
     }
 
-    box(s, 12, 410, 448, 60, FIELD);
+    box(s, 0, footer, w, 48, FIELD);
     for (uint32_t i = 0; i < 3; ++i) {
-        add(s, (ui_node){.kind = UI_LABEL, .id = DETAIL, .object = i, .x = 28,
-                         .y = i == 2 ? 428 : 416 + 24 * (int)i, .width = 416,
-                         .height = 24, .align = i == 2 ? UI_CENTER : UI_START}, NULL);
+        add(s, (ui_node){.kind = UI_LABEL, .id = DETAIL, .object = i, .x = 12,
+                         .y = footer + (i == 2 ? 12 : 24 * (int)i),
+                         .width = wide ? w - 528 : w - 24, .height = 24}, NULL);
     }
+    const int y = h - 42;
+    snprintf(text, sizeof text, "%zu%s", list->count, list->count == 1 ? " asset" :
+             list->count >= (wide ? 100000u : 1000u) ? "" : " assets");
+    label(s, 8, y, wide ? w - 366 : 124, 36, wide ? UI_END : UI_START, text, MUTED);
     const size_t page = b->first / ROWS + 1;
     const size_t pages = (list->count - 1) / ROWS + 1;
-    snprintf(text, sizeof text, pages < 100000 ? "Page %zu / %zu" : "%zu/%zu", page, pages);
-    page_button(s, 28, BROWSER_PREV, "Prev", page > 1);
-    label(s, 116, 482, 240, 36, UI_CENTER, text, INK);
-    page_button(s, 356, BROWSER_NEXT, "Next", page < pages);
+    snprintf(text, sizeof text, pages < 10000 ? "Page %zu / %zu" : "%zu/%zu", page, pages);
+    page_button(s, w - 330, y, BROWSER_PREV, "Prev", page > 1);
+    label(s, w - 270, y, 200, 36, UI_CENTER, text, INK);
+    page_button(s, w - 70, y, BROWSER_NEXT, "Next", page < pages);
 }
 
-static bool prepare(browser *b, const catalog *list, bool small) {
+static bool prepare(browser *b, const catalog *list, int w, int h, bool wide, bool small) {
     screen s;
     s.count = 0;
     const bool populated = list && list->count;
+    box(&s, 0, 0, 0, 0, BACK);
     if (small) {
-        box(&s, 0, 0, 192, 36, BACK);
         label(&s, 0, 0, 192, 36, UI_CENTER, "Enlarge window", GOLD);
+    } else if (populated) {
+        assets(&s, b, list, w, h, wide);
     } else {
-        const int height = populated ? 520 : 202;
-        box(&s, 10, 10, 452, height, LINE);
-        box(&s, 12, 12, 448, height - 4, BACK);
-        box(&s, 28, 28, 12, 4, MINT);
-        box(&s, 28, 32, 26, 14, MINT);
-        label(&s, 66, 12, 224, 50, UI_START, "Content Browser", MINT);
-        label(&s, 340, 12, 104, 50, UI_END, "F3 Hide", MUTED);
-        if (populated) {
-            assets(&s, b, list);
-        } else {
-            box(&s, 12, 62, 448, 92, FIELD);
-            label(&s, 28, 76, 416, 28, UI_CENTER, list ? "No assets found" :
-                  "Cannot read project assets", list ? INK : RED);
-            label(&s, 28, 112, 416, 28, UI_CENTER, list ? ".omesh  .oscene  .blend  .glb" :
-                  "Check the project directory", MUTED);
-            label(&s, 28, 154, 416, 56, UI_CENTER, list ? "Reopen with F3 to refresh" :
-                  "Reopen with F3 to retry", MUTED);
-        }
+        label(&s, 0, h / 2 - 50, w, 32, UI_CENTER, list ? "No assets found" :
+              "Cannot read project assets", list ? INK : RED);
+        label(&s, 0, h / 2 - 16, w, 32, UI_CENTER, list ? ".omesh  .oscene  .blend  .glb" :
+              "Check the project directory", MUTED);
+        label(&s, 0, h / 2 + 18, w, 32, UI_CENTER, list ? "Reopen with F3 to refresh" :
+              "Reopen with F3 to retry", MUTED);
     }
     const ui_error error = ui_load(&b->ui, (ui_screen){s.nodes, s.count, 0});
     if (error.reason) {
@@ -206,10 +199,14 @@ const ui_output *browser_update(browser *b, const catalog *list, viewport_input 
         b->error = NULL;
         b->selected = NULL;
         b->first = 0;
+    }
+    if (reset || input.cancel) {
         (void)ui_route(&b->ui, (ui_input){.cancel = true});
     }
     bool rebuild = reset || !b->ui.count || b->ui.width != width || b->ui.height != height;
-    const bool small = width < 231 || height < 265;
+    const bool wide = width >= 472;
+    const bool small = width < 232 || height < (wide ? 114u : 204u);
+    const int d = width >= 944 && height >= 144 ? 1 : 2;
     if (!rebuild && !small && list && list->count) {
         const ui_action action = ui_route(&b->ui, viewport_ui(input));
         if (action.code == BROWSER_SELECT) {
@@ -233,10 +230,10 @@ const ui_output *browser_update(browser *b, const catalog *list, viewport_input 
         }
     }
     if (rebuild) {
-        if (!prepare(b, list, small)) {
+        if (!prepare(b, list, width * d, height * d, wide, small)) {
             return NULL;
         }
-        ui_layout(&b->ui, width, height, width >= 924 && height >= 530 ? 1 : 2);
+        ui_layout(&b->ui, width, height, d);
     }
     return ui_draw(&b->ui, NULL);
 }

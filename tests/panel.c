@@ -41,8 +41,18 @@ static viewport_input press(int x, int y) {
     return (viewport_input){.pressed = true, .held = true, .press_x = x, .press_y = y};
 }
 
-static void click(scene *s, int x, int y) {
-    update(s, press(x, y), 960, 540);
+static void click(scene *s, uint32_t action, uint32_t object) {
+    const bool tree = action == PANEL_SELECT;
+    const ui_item *item = ui_find(tree ? &ui.tree : &ui.ui, action, object);
+    if (!item) {
+        fprintf(stderr, "Missing action %u on %u\n", action, object);
+        ++failures;
+        return;
+    }
+    const ui_rect r = item->bounds;
+    const viewport_input input = press(r.x + r.width / 2, r.y + r.height / 2);
+    outliner_update(&ui, tree ? input : (viewport_input){0}, ui.tree.width, ui.tree.height, s, false);
+    update(s, tree ? (viewport_input){.cancel = true} : input, ui.ui.width, ui.ui.height);
 }
 
 static void verify_overlay(int width, int height) {
@@ -70,78 +80,76 @@ static void edit_scene(void) {
         },
     };
     saved = s;
-    const viewport_input toggle = {.panel = true};
-    check("initially hidden", update(&s, press(299, 281), 960, 540) == NULL, true);
-    check("show", update(&s, toggle, 960, 540) != NULL, true);
-    verify_overlay(334, 530);
+    check("hidden", update(&s, press(299, 281), 0, 0) == NULL, true);
+    outliner_update(&ui, (viewport_input){0}, 208, 298, &s, false);
+    check("show", update(&s, (viewport_input){0}, 316, 298) != NULL, true);
+    verify_overlay(316, 298);
     check("default mesh", ui.selected, 25);
-    click(&s, 190, 213);
-    click(&s, 260, 498);
+    click(&s, PANEL_PARENT, 0);
+    click(&s, PANEL_SAVE, 0);
     check("save closes parent list", ui_find(&ui.ui, PANEL_ASSIGN, 7) == NULL, true);
     check("stepper restored", ui_find(&ui.ui, PANEL_MORE, 0) != NULL, true);
     const ui_item *plus = ui_find(&ui.ui, PANEL_MORE, 0);
-    check("X step by ID", plus && plus->bounds.x == 280, true);
-    click(&s, 299, 281);
-    update(&s, (viewport_input){.held = true}, 960, 540);
-    update(&s, (viewport_input){0}, 960, 540);
+    check("X step by ID", plus && plus->bounds.x == 268, true);
+    click(&s, PANEL_MORE, 0);
+    update(&s, (viewport_input){.held = true}, 316, 298);
+    update(&s, (viewport_input){0}, 316, 298);
     check("one step per press", s.nodes[2].local.position[0], 0.05);
-    click(&s, 131, 281);
+    click(&s, PANEL_LESS, 0);
     check("undo clears unsaved", ui.dirty, false);
-    click(&s, 299, 281);
-    click(&s, 299, 281);
-    click(&s, 190, 213);
+    click(&s, PANEL_MORE, 0);
+    click(&s, PANEL_MORE, 0);
+    click(&s, PANEL_PARENT, 0);
     check("parent menu", ui.choosing, true);
-    click(&s, 186, 281);
+    click(&s, PANEL_ASSIGN, 7);
     check("assigned group", s.nodes[2].parent, 7);
     check("still selected", ui.selected, 25);
     check("same local", s.nodes[2].local.position[0], 0.10);
     check("offset applied", s.nodes[2].world.position[0], 0.30);
-    click(&s, 96, 102);
+    click(&s, PANEL_SELECT, 7);
     check("select group", ui.selected, 7);
     for (int i = 0; i < 10; ++i) {
-        click(&s, 131, 383);
+        click(&s, PANEL_LESS, 3);
     }
     check("composed scale", s.nodes[2].world.scale, 0.50);
     check("composed position", s.nodes[2].world.position[0], 0.25);
-    click(&s, 260, 498);
+    click(&s, PANEL_SAVE, 0);
     check("failed save", ui.dirty && ui.error, true);
-    check("hide", update(&s, toggle, 960, 540) == NULL, true);
-    click(&s, 131, 383);
-    update(&s, toggle, 960, 540);
+    check("hide", update(&s, (viewport_input){0}, 0, 0) == NULL, true);
+    update(&s, press(95, 190), 0, 0);
+    update(&s, (viewport_input){0}, 316, 298);
     check("kept selection", ui.selected, 7);
     writable = true;
-    click(&s, 260, 498);
+    click(&s, PANEL_SAVE, 0);
     check("retry", !ui.dirty && !ui.error, true);
     check("hidden input ignored", saved.nodes[1].local.scale, 0.50);
-    click(&s, 260, 498);
+    click(&s, PANEL_SAVE, 0);
     check("skip clean save", saves, 2);
     const scene baseline = saved;
     saved.nodes[1].local.scale = 0.75f;
-    click(&s, 299, 281);
-    click(&s, 260, 498);
+    click(&s, PANEL_MORE, 0);
+    click(&s, PANEL_SAVE, 0);
     check("file changed", ui.error && !strcmp(ui.error, "File changed") && ui.dirty, true);
     check("pending edit preserved", s.nodes[1].local.position[0], 0.25);
     check("external edit preserved", saved.nodes[1].local.scale, 0.75);
-    click(&s, 260, 498);
+    click(&s, PANEL_SAVE, 0);
     check("retry still blocked", ui.dirty && ui.error, true);
     saved = baseline;
-    click(&s, 260, 498);
+    click(&s, PANEL_SAVE, 0);
     check("retry on restored baseline", !ui.dirty && !ui.error, true);
     check("latest save preserved pending edit", saved.nodes[1].local.position[0], 0.25);
-    update(&s, press(149, 140), 160, 240);
-    check("no partial controls", ui_find(&ui.ui, PANEL_SAVE, 0) == NULL, true);
-    update(&s, press(131, 383), 480, 270);
-    verify_overlay(167, 265);
-    update(&s, press(48, 37), 480, 270);
+    update(&s, press(131, 383), 166, 158);
+    outliner_update(&ui, (viewport_input){0}, 156, 128, &s, false);
+    verify_overlay(166, 158);
+    click(&s, PANEL_SELECT, 13);
     check("resized hierarchy", ui.selected, 13);
-    update(&s, press(95, 106), 480, 270);
-    check("root parent fixed", ui.choosing, false);
-    update(&s, press(149, 157), 480, 270);
+    check("root parent fixed", ui_find(&ui.ui, PANEL_PARENT, 0) == NULL, true);
+    click(&s, PANEL_MORE, 1);
     check("resized Y step", s.nodes[2].world.position[1], 0.05);
-    update(&s, (viewport_input){0}, 960, 540);
-    click(&s, 96, 102);
+    update(&s, (viewport_input){0}, 316, 298);
+    click(&s, PANEL_SELECT, 7);
     for (int i = 0; i < 10; ++i) {
-        click(&s, 131, 383);
+        click(&s, PANEL_LESS, 3);
     }
     check("invalid step reported", ui.error && ui.dirty, true);
     check("kept last scale", s.nodes[1].local.scale, 0.05);
@@ -156,14 +164,15 @@ static void deep_hierarchy(void) {
         node->name[14] = (char)('0' + i);
     }
     memset(&ui, 0, sizeof ui);
-    update(&s, (viewport_input){.panel = true}, 960, 540);
-    verify_overlay(334, 530);
-    click(&s, 190, 284);
+    outliner_update(&ui, (viewport_input){0}, 156, 128, &s, false);
+    update(&s, (viewport_input){0}, 316, 298);
+    verify_overlay(316, 298);
+    click(&s, PANEL_PARENT, 0);
     check("full parent list", ui.choosing, true);
-    verify_overlay(334, 530);
-    click(&s, 96, 70);
+    verify_overlay(316, 298);
+    outliner_update(&ui, press(48, 8), 156, 128, &s, false);
     check("root first", ui.selected, 1);
-    click(&s, 96, 210);
+    outliner_update(&ui, press(48, 120), 156, 128, &s, false);
     check("leaf last", ui.selected, SCENE_MAX_NODES);
 }
 
