@@ -2,6 +2,7 @@
 #define OLIVIA_GRAPHICS_H
 
 #include "olivia.h"
+#include "../ui/core.h"
 
 // Borrow immutable arrays of the declared lengths for validation.
 [[nodiscard]] bool graphics_valid_mesh(const olivia_mesh *mesh);
@@ -35,20 +36,12 @@ enum {
 // an unrecoverable synchronization error also fails the next draw.
 [[nodiscard]] bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface);
 
-// Opaque 0xRRGGBB in display space, in pixels from the upper left.
-typedef struct graphics_rect {
-    int x, y, width, height;
-    uint32_t rgb;
-} graphics_rect;
+// Call once after graphics_init for hosts that can present UI.
+bool graphics_ui_init(void);
 
-typedef struct graphics_overlay {
-    const graphics_rect *rects;
-    size_t count;
-} graphics_overlay;
-
-// Borrow the matching olivia_frame layout and optional overlay for this call.
-// Draw the count rectangles in array order, clipped to the render area.
-bool graphics_draw(const float *transform, const graphics_overlay *overlay);
+// Borrow the frame and optional prepared UI for this call. Preserve
+// context addresses and generations until graphics_shutdown.
+bool graphics_draw(const float *transform, const ui_output *overlay);
 // False when the last draw was skipped, including during a resize.
 bool graphics_presented(void);
 void graphics_shutdown(void);

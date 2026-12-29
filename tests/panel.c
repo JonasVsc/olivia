@@ -27,7 +27,7 @@ bool scene_file_save(const scene *s, const char *path) {
     return writable;
 }
 
-static const graphics_overlay *update(scene *s, viewport_input input, unsigned w, unsigned h) {
+static const ui_output *update(scene *s, viewport_input input, unsigned w, unsigned h) {
     return panel_update(&ui, input, w, h, s, "my project/marker.oscene");
 }
 
@@ -40,10 +40,10 @@ static void click(scene *s, int x, int y) {
 }
 
 static void verify_overlay(int width, int height) {
-    check("painted", ui.overlay.count > 0, true);
-    check("rectangles fit", ui.overlay.count < sizeof ui.rects / sizeof *ui.rects, true);
-    for (size_t i = 0; i < ui.overlay.count; ++i) {
-        const graphics_rect r = ui.overlay.rects[i];
+    check("painted", ui.ui.output.count > 0, true);
+    check("rectangles fit", ui.ui.output.count < UI_MAX_QUADS, true);
+    for (size_t i = 0; i < ui.ui.output.count; ++i) {
+        const ui_rect r = ui.ui.output.quads[i].bounds;
         if (r.x < 0 || r.x + r.width > width || r.y < 0 || r.y + r.height > height ||
             r.width <= 0 || r.height <= 0) {
             fprintf(stderr, "rectangle %zu outside %dx%d: %d %d %d %d\n",
@@ -68,6 +68,12 @@ static void edit_scene(void) {
     check("show", update(&s, toggle, 960, 540) != NULL, true);
     verify_overlay(334, 530);
     check("default mesh", ui.selected, 25);
+    click(&s, 190, 213);
+    click(&s, 260, 498);
+    check("save closes parent list", ui_find(&ui.ui, PANEL_ASSIGN, 7) == NULL, true);
+    check("stepper restored", ui_find(&ui.ui, PANEL_MORE, 0) != NULL, true);
+    const ui_item *plus = ui_find(&ui.ui, PANEL_MORE, 0);
+    check("X step by ID", plus && plus->bounds.x == 280, true);
     click(&s, 299, 281);
     update(&s, (viewport_input){.held = true}, 960, 540);
     update(&s, (viewport_input){0}, 960, 540);
@@ -103,7 +109,7 @@ static void edit_scene(void) {
     click(&s, 260, 498);
     check("skip clean save", saves, 2);
     update(&s, press(149, 140), 160, 240);
-    check("no partial controls", ui.count == 0, true);
+    check("no partial controls", ui_find(&ui.ui, PANEL_SAVE, 0) == NULL, true);
     update(&s, press(131, 383), 480, 270);
     verify_overlay(167, 265);
     update(&s, press(48, 37), 480, 270);

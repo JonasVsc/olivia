@@ -1,5 +1,58 @@
 #include "olivia.h"
 
+#ifdef OLIVIA_UI
+#include "../ui/core.h"
+#include "../ui/font.h"
+
+static ui_context hud;
+static ui_input events;
+static const ui_provider *provider;
+
+static_assert(offsetof(ui_output, quads) == 8);
+
+const uint8_t *ui_atlas(void) {
+    return (const uint8_t *)ui_font;
+}
+
+const ui_output *ui_data(void) {
+    return &hud.output;
+}
+
+// Test builds export the same clipped hit region used by ui_route.
+const ui_rect *ui_bounds(uint32_t id, uint32_t object) {
+    const ui_item *item = ui_find(&hud, id, object);
+    return item ? &item->clip : NULL;
+}
+
+// Retain the down position even when a move and up arrive in the same tick.
+void ui_event(unsigned kind, int x, int y) {
+    switch (kind) {
+    case 1:
+        events.x = x;
+        events.y = y;
+        events.moved = true;
+        break;
+    case 2:
+        events.press_x = x;
+        events.press_y = y;
+        events.pressed = true;
+        break;
+    case 3:
+        events.released = true;
+        break;
+    case 4:
+        events.tab = true;
+        break;
+    case 5:
+        events.enter = true;
+        break;
+    case 6:
+        events = (ui_input){.cancel = true};
+        break;
+    }
+}
+#endif
+
 #ifdef OLIVIA_SCENE_ASSET
 #include "../scene.h"
 
@@ -24,7 +77,28 @@ const float *frame(double elapsed_s, unsigned held, unsigned pressed, uint32_t w
             return NULL;
         }
     }
+#endif
+#ifdef OLIVIA_UI
+    if (!provider) {
+        const ui_provider *api = olivia_ui_query(OLIVIA_UI_ABI);
+        if (ui_validate(api).reason || ui_load(&hud, api->screen).reason) {
+            return NULL;
+        }
+        provider = api;
+    }
+    if (!ui_layout(&hud, width, height, 1)) {
+        const ui_action action = ui_route(&hud, events);
+        if (action.code) {
+            provider->act(NULL, action);
+        }
+    }
+    events = (ui_input){0};
+#endif
     const float *camera = olivia_frame(elapsed_s, (input_sample){held, pressed}, width, height);
+#ifdef OLIVIA_UI
+    (void)ui_read(&hud, provider, NULL);
+#endif
+#ifdef OLIVIA_SCENE_ASSET
 #ifdef OLIVIA_PBR
     scene_draw(&model, camera, true, draw);
 #else
@@ -32,7 +106,7 @@ const float *frame(double elapsed_s, unsigned held, unsigned pressed, uint32_t w
 #endif
     return draw;
 #else
-    return olivia_frame(elapsed_s, (input_sample){held, pressed}, width, height);
+    return camera;
 #endif
 }
 

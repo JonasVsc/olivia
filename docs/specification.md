@@ -305,7 +305,8 @@ match the declared levels exactly.
 The [sample project](../examples/minimal_game/CMakeLists.txt) locates
 Olivia through `OLIVIA_ROOT`. Include [Olivia.cmake](../cmake/Olivia.cmake)
 and call `olivia_add_game` once with `SOURCES`, optional watched `HEADERS`,
-an optional `MESH` C file or `MESH_ASSET` name and optional `TEST`
+an optional `MESH` C file or `MESH_ASSET` name, optional [`UI`](#shared-gui)
+and optional `TEST`
 (native C) and `WASM_TEST` (Node.js) paths. Use absolute
 paths or paths relative to the source directory. The game sees only
 [public headers](../include/olivia.h). Desktop and Wasm link the engine
@@ -341,7 +342,7 @@ the lifetime of the program or module.
 Supply aligned storage of the declared lengths. Native code trusts the
 addresses and lengths. Null arrays, invalid counts, nonfinite positions
 or out-of-range indices fail validation. The renderer uploads geometry
-once at startup. Each frame supplies only the transform.
+once at startup. Each frame supplies the transform and optional UI output.
 
 For `OLIVIA_MODULE`, export `olivia_query(uint32_t abi)`. Return null for
 an unsupported application binary interface (ABI), otherwise return an
@@ -381,6 +382,68 @@ register callbacks elsewhere, launch background work or transfer ownership
 through the ABI. Query may run on the build thread. Game callbacks run
 synchronously on the window thread. Use trusted native code only. The
 loader cannot isolate crashes or detect false layout declarations.
+
+## Shared GUI
+
+The [C23 core](../src/ui/core.c) prepares screens for the editor, linked
+desktop games and WebAssembly. The editor owns its inspector. In **Play**
+it displays the game's screen in a separate context. The optional
+[viewer HUD](../examples/mesh_viewer/hud.c) shows azimuth in degrees.
+**Reset view** clears both angles, pending movement and the fractional
+tick before the next simulation step. The Blender preview omits UI.
+
+### Screen definitions
+
+Pass `UI` to `olivia_add_game` and list the provider in the game's
+`SOURCES`. Implement [`olivia_ui_query`](../include/ui.h) for
+`OLIVIA_UI_ABI` 1 in linked and module builds. It returns an immutable
+screen and two callbacks, or null for an unsupported version. The host
+copies the nodes and inline labels. An absent module export means no
+game screen. An invalid exported provider rejects the candidate before
+session replacement. The four simulation interfaces keep their original
+layouts. Compatible replacements keep game state and focus on a matching
+control key and kind. Rebuild the editor to change the inspector.
+
+| Field | Contract |
+| --- | --- |
+| Screen | 1–128 nodes in paint order and 0–32 numeric slots. Each pair of control ID and object ID is unique. The control ID is nonzero. Containers use object zero. |
+| Parent | Zero selects the viewport. Otherwise name an earlier column, row or layer by ID. Layers position children relative to their padded origin. |
+| Layout | Use integer design pixels in 0–65,535. Zero size fills the available axis. Rows and columns divide space left after padding, fixed sizes and gaps among flexible children in order. Ancestors clip descendants. |
+| Label | Up to 47 bytes followed by a zero. Use the [bitmap glyphs](../src/ui/font.c). Unsupported bytes display a question mark. Scene names retain their existing restrictions. |
+| Color | Use display-space `0xAARRGGBB` with straight alpha or zero for the style default. |
+| Binding | Only numbers have a nonzero value slot. Slot 1 uses element 0 of the signed hundredths array. Only buttons have a nonzero action code. |
+
+The frame thread calls `act` on activation before simulation and `read`
+after simulation. A module borrows the current state for the call.
+Linked providers receive null and share the game's own instance.
+Return all declared values in order. Keep storage and callback addresses
+out of game state. See the [editing example](README.md#edit-a-game-screen-in-c23).
+
+### Interaction and drawing
+
+The topmost button under a press receives one action using the clipped
+bounds, inclusive at the top and left and exclusive at the bottom and
+right. The input sample retains one press position per frame independently
+of later movement. Release ends capture. **Tab** cycles visible buttons in
+declaration order and **Enter** activates focus. Focus loss cancels
+interaction. A size or mode transition discards stale clicks. Zero extent
+produces no draws. Direction keys remain available for gameplay.
+
+The core retains layout and ordered quads in host storage. Both renderers
+draw visible UI after the scene with depth testing disabled. Each glyph
+uses one instance and a [shared shader](../src/graphics/ui.slang) reads
+the packed font rows. Solid fills and glyphs share one draw. Vulkan
+reuses mapped instance data per fenced frame slot and WebGPU reuses one
+queue-ordered buffer. Unchanged content reuses the last upload.
+
+UI-enabled Wasm exports `ui_event(kind, x, y)` for move, press, release,
+Tab, Enter and cancel (1–6). Coordinates use canvas pixels. `ui_atlas()`
+returns the offset of 128 × 8 unsigned 32-bit rows. `ui_data()` returns
+a stable offset to a 32-bit generation and count followed by up to 8,192
+24-byte instances. Each has four signed 32-bit bounds, an unsigned color
+and packed glyph data. The [page](../src/platform/ui.js) checks memory
+ranges and count before upload. Test builds also export `ui_bounds(id,
+object)` for a clipped rectangle, or zero for an unknown key.
 
 ## Editor
 
@@ -574,10 +637,11 @@ data map and shared sampler at bindings 0 through 4 respectively.
 
 The [CMake project](../CMakeLists.txt) requests `c_std_23`, disables C
 extensions and builds only the selected platform. Slang compiles the
-[triangle](../src/graphics/triangle.slang), [mesh](../src/graphics/mesh.slang)
-and [PBR](../src/graphics/pbr.slang)
+[triangle](../src/graphics/triangle.slang), [mesh](../src/graphics/mesh.slang),
+[PBR](../src/graphics/pbr.slang) and [UI](../src/graphics/ui.slang)
 shaders to embedded SPIR-V with Vulkan push constants on desktop. Web
-builds inline the selected shader as WGSL with a WebGPU uniform binding.
+builds inline the selected scene shader and optional UI shader as WGSL
+with WebGPU uniform bindings.
 Editing the HTML template leaves shader compilation and
 Wasm linking untouched.
 
@@ -586,6 +650,8 @@ Wasm linking untouched.
 | Desktop, `BUILD_TESTING=ON` (default) | CTest runs `olivia_game` without a window. The [triangle test](../examples/minimal_game/test_game.c) covers timing, movement, taps and bounds. The [viewer test](../examples/mesh_viewer/test_game.c) covers projection, orbit, elevation stops, taps and resizing. |
 | Web, `BUILD_TESTING=ON` | CTest runs `olivia_wasm` in Node.js for [triangle movement](../examples/minimal_game/wasm.mjs) or [camera and geometry](../examples/mesh_viewer/wasm.mjs), including reuse of Wasm memory. |
 | `MESH_ASSET`, `BUILD_TESTING=ON` | Adds [`olivia_mesh_compiler`](../tests/mesh.mjs) for conversion, malformed input and publication. Desktop also runs [`olivia_mesh_file`](../tests/mesh_file.c) for validation and comparison with embedded arrays. Web tests receive the binary path after the Wasm path for the same comparison. |
+| `UI` or editor with `SCENE`, desktop tests | Adds [`olivia_ui`](../tests/ui.c) for validation, clipping, routing and cached output. A game with `UI` also adds [`olivia_ui_screen`](../tests/ui_check.c) and its `olivia_ui_check` executable. |
+| Viewer, `VIEWER_UI=ON` (default off) | Includes [hud.c](../examples/mesh_viewer/hud.c) in linked games and the watched module. Web tests check camera reset and draw generations. |
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |

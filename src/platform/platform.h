@@ -2,6 +2,7 @@
 #define OLIVIA_PLATFORM_H
 
 #include "input.h"
+#include "../ui/core.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -16,9 +17,22 @@ input_sample platform_input(void);
 typedef struct viewport_input {
     int x, y, press_x, press_y;
     bool pressed, held, released, toggle, panel;
+    int hover_x, hover_y;
+    bool moved, tab, enter, cancel;
 } viewport_input;
 
+static inline ui_input viewport_ui(viewport_input p) {
+    return (ui_input){
+        .x = p.hover_x, .y = p.hover_y, .press_x = p.press_x, .press_y = p.press_y,
+        .moved = p.moved, .pressed = p.pressed, .released = p.released,
+        .tab = p.tab, .enter = p.enter, .cancel = p.cancel,
+    };
+}
+
 static inline void viewport_motion(viewport_input *pointer, int x, int y) {
+    pointer->moved = true;
+    pointer->hover_x = x;
+    pointer->hover_y = y;
     // A later move in the same event batch must preserve the drop position.
     if (pointer->held) {
         pointer->x = x;

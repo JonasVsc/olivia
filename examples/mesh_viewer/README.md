@@ -10,6 +10,15 @@ and [reference source](reference.blend) instead.
 To see either saved scene in Blender, follow the
 [viewport walkthrough](../../docs/README.md#preview-olivia-in-blender).
 
+## Edit the camera controls
+
+Enable `VIEWER_UI` to show the camera angle and **Reset view** in **Play**,
+the desktop game and the browser. Edit the screen in [hud.c](hud.c).
+The viewer exposes azimuth and elevation in hundredths of a degree.
+Follow the [screen editing walkthrough](../../docs/README.md#edit-a-game-screen-in-c23)
+to move the button, expose elevation and check the result by ID.
+Keep the default off for the reference captures below.
+
 ## Package an edited scene
 
 Follow [Edit and save a scene](../../docs/README.md#edit-and-save-a-scene)

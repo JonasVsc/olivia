@@ -18,7 +18,7 @@ static uint32_t width, height;
 static bool mapped, detectable_repeat;
 static bool keys[256];
 static unsigned pressed;
-static KeyCode left, right, up, down, a, d, w, s, escape, f2, f5;
+static KeyCode left, right, up, down, a, d, w, s, escape, f2, f5, tab, enter;
 static viewport_input pointer;
 
 viewport_input platform_viewport(void) {
@@ -27,6 +27,7 @@ viewport_input platform_viewport(void) {
     pointer.released = false;
     pointer.toggle = false;
     pointer.panel = false;
+    pointer.moved = pointer.tab = pointer.enter = pointer.cancel = false;
     return sample;
 }
 
@@ -48,6 +49,8 @@ static void map_keys(void) {
     w = XKeysymToKeycode(display, XK_w);
     s = XKeysymToKeycode(display, XK_s);
     f5 = XKeysymToKeycode(display, XK_F5);
+    tab = XKeysymToKeycode(display, XK_Tab);
+    enter = XKeysymToKeycode(display, XK_Return);
     f2 = XKeysymToKeycode(display, XK_F2);
     escape = XKeysymToKeycode(display, XK_Escape);
 }
@@ -78,7 +81,7 @@ bool platform_init(void) {
     XStoreName(display, window, "Olivia");
     XSelectInput(display, window,
         KeyPressMask | KeyReleaseMask | FocusChangeMask | StructureNotifyMask |
-        ButtonPressMask | ButtonReleaseMask | Button1MotionMask);
+        ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
     // Prevent auto-repeat from synthesizing releases between input polls.
     Bool supported = False;
     detectable_repeat = XkbSetDetectableAutoRepeat(display, True, &supported) && supported;
@@ -106,7 +109,7 @@ bool platform_poll(void) {
             mapped = false;
             memset(keys, 0, sizeof keys);
             pressed = 0;
-            pointer = (viewport_input){0};
+            pointer = (viewport_input){.cancel = true};
             break;
         case ConfigureNotify:
             width = (uint32_t)event.xconfigure.width;
@@ -115,7 +118,7 @@ bool platform_poll(void) {
         case FocusOut:
             memset(keys, 0, sizeof keys);
             pressed = 0;
-            pointer = (viewport_input){0};
+            pointer = (viewport_input){.cancel = true};
             break;
         case MappingNotify:
             XRefreshKeyboardMapping(&event.xmapping);
@@ -157,6 +160,8 @@ bool platform_poll(void) {
                     if (!keys[event.xkey.keycode]) {
                         pointer.toggle |= event.xkey.keycode == f5;
                         pointer.panel |= event.xkey.keycode == f2;
+                        pointer.tab |= event.xkey.keycode == tab;
+                        pointer.enter |= event.xkey.keycode == enter;
                     }
                     keys[event.xkey.keycode] = true;
                     pressed |= held_input() & ~before;

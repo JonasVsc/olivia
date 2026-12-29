@@ -5,6 +5,11 @@ set(OLIVIA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "Olivia source ch
 include("${OLIVIA_ROOT}/cmake/Olivia.cmake")
 option(VIEWER_PBR "Use the textured reference scene" OFF)
 option(VIEWER_SCENE "Edit and package the selected mesh's placement" OFF)
+option(VIEWER_UI "Show the shared camera HUD in Play and in games" OFF)
+set(hud)
+if(VIEWER_UI)
+    set(hud UI SOURCES hud.c HEADERS hud.h)
+endif()
 if(VIEWER_PBR)
     olivia_add_mesh(reference reference.glb PBR)
     set(scene reference)
@@ -16,7 +21,7 @@ set(placement)
 if(VIEWER_SCENE)
     set(placement SCENE "${scene}.oscene")
 endif()
-olivia_add_game(SOURCES game.c MESH_ASSET ${scene} LIVE_ASSET ${placement}
+olivia_add_game(SOURCES game.c MESH_ASSET ${scene} LIVE_ASSET ${placement} ${hud}
                 TEST test_game.c WASM_TEST wasm.mjs)
 
 if(VIEWER_SCENE AND TARGET olivia_desktop)

@@ -22,6 +22,7 @@ viewport_input platform_viewport(void) {
     pointer.released = false;
     pointer.toggle = false;
     pointer.panel = false;
+    pointer.moved = pointer.tab = pointer.enter = pointer.cancel = false;
     return sample;
 }
 
@@ -58,11 +59,11 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
         return 0;
     case WM_CAPTURECHANGED:
         if (pointer.held) {
-            pointer = (viewport_input){0};
+            pointer = (viewport_input){.cancel = true};
         }
         return 0;
     case WM_KILLFOCUS:
-        pointer = (viewport_input){0};
+        pointer = (viewport_input){.cancel = true};
         if (GetCapture() == hwnd) {
             ReleaseCapture();
         }
@@ -81,6 +82,8 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
                 if (!keys[wparam] && !(lparam & (1L << 30))) {
                     pointer.toggle |= wparam == VK_F5;
                     pointer.panel |= wparam == VK_F2;
+                    pointer.tab |= wparam == VK_TAB;
+                    pointer.enter |= wparam == VK_RETURN;
                 }
                 keys[wparam] = true;
                 pressed |= held_input() & ~before;
@@ -116,6 +119,12 @@ bool platform_init(void) {
     if (!window) {
         UnregisterClassW(cls.lpszClassName, application);
         return false;
+    }
+    // A hidden benchmark window may not receive an initial WM_SIZE.
+    RECT size;
+    if (GetClientRect(window, &size)) {
+        width = size.right;
+        height = size.bottom;
     }
     return true;
 }

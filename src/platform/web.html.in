@@ -29,6 +29,7 @@ function view(game, Type, address, count) {
     return new Type(memory, offset, count);
 }
 
+@controls@
 @materials@
 function uploadMesh(device, game, layout, buffer) {
     const count = game.vertex_count(), indexCount = game.index_count();
@@ -124,6 +125,7 @@ async function renderer() {
     }
     resize();
     addEventListener("resize", resize);
+    let controls;
     function draw(transform, geometry) {
         device.queue.writeBuffer(buffer, 0, transform);
         attachment.view = context.getCurrentTexture().createView();
@@ -146,15 +148,19 @@ async function renderer() {
         } else {
             pass.draw(3);
         }
+        if (controls) controls(pass);
         pass.end();
         commands[0] = encoder.finish();
         device.queue.submit(commands);
     }
-    return { device, layout, buffer, draw };
+    function setControls(game) {
+        if (game.ui_data) controls = prepareUI(device, format, game);
+    }
+    return { device, layout, buffer, draw, setControls };
 }
 
 async function run() {
-    const [{ device, layout, buffer, draw }, { instance }] = await Promise.all([
+    const [{ device, layout, buffer, draw, setControls }, { instance }] = await Promise.all([
         renderer(), WebAssembly.instantiateStreaming(fetch("olivia.wasm"))
     ]);
     const { frame, positions, normal_uv } = instance.exports;
@@ -163,10 +169,12 @@ async function run() {
     }
     const geometry = mesh ? uploadMesh(device, instance.exports, layout, buffer) : null;
     const offset = frame(0, 0, 0, canvas.width, canvas.height);
-    if (!offset && instance.exports.scene_error) {
+    if (!offset && instance.exports.scene_error && instance.exports.scene_error()) {
         const bytes = new Uint8Array(instance.exports.memory.buffer, instance.exports.scene_error());
         throw new Error("olivia.wasm scene: " + new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0))));
     }
+    if (!offset) throw new Error("Invalid game screen.");
+    setControls(instance.exports);
     const transform = view(instance.exports, Float32Array, offset, pbr ? 20 : mesh ? 16 : 4);
     const keys = new Map([
         ["ArrowLeft", 1], ["ArrowRight", 2], ["ArrowUp", 4], ["ArrowDown", 8],

@@ -1,0 +1,69 @@
+diff --git a/src/editor/main.c b/src/editor/main.c
+index d5ef56e..f8a025e 100644
+--- a/src/editor/main.c
++++ b/src/editor/main.c
+@@ -9,0 +10 @@
++#include "../../benchmarks/ui_replay.h"
+@@ -30,0 +32,3 @@ static int run(session *s, module **active, asset_update **asset, double start_s
++#ifdef OLIVIA_BENCHMARK
++    const char *replay = getenv("OLIVIA_UI_REPLAY");
++#endif
+@@ -33 +37,9 @@ static int run(session *s, module **active, asset_update **asset, double start_s
+-        const viewport_input mouse = platform_viewport();
++        viewport_input mouse = platform_viewport();
++        uint32_t w = platform_width(), h = platform_height();
++        input_sample keys = platform_input();
++#ifdef OLIVIA_BENCHMARK
++        if (replay) {
++            mouse = replay_input(replay, samples, &w, &h);
++            keys = (input_sample){.held = INPUT_RIGHT};
++        }
++#endif
+@@ -83,0 +96,3 @@ static int run(session *s, module **active, asset_update **asset, double start_s
++#ifdef OLIVIA_BENCHMARK
++        const double ui_start = platform_time_s();
++#endif
+@@ -90 +105 @@ static int run(session *s, module **active, asset_update **asset, double start_s
+-                                   platform_width(), platform_height(), s->model, reload_scene_path());
++                                   w, h, s->model, reload_scene_path());
+@@ -93,2 +108,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
+-        const float *t = session_frame(s, mouse, platform_input(), now - previous,
+-                                       platform_width(), platform_height());
++        double elapsed = now - previous;
++#ifdef OLIVIA_BENCHMARK
++        if (replay) {
++            elapsed = 1.0 / 60;
++        }
++#endif
++        const float *t = session_frame(s, mouse, keys, elapsed, w, h);
+@@ -98,0 +119,3 @@ static int run(session *s, module **active, asset_update **asset, double start_s
++#ifdef OLIVIA_BENCHMARK
++        const double submit = platform_time_s();
++#endif
+@@ -105 +128,16 @@ static int run(session *s, module **active, asset_update **asset, double start_s
+-        if (samples < sizeof trace / sizeof *trace) {
++        if (replay) {
++            if (graphics_wait_s < 0) {
++                result = EXIT_FAILURE;
++                break;
++            }
++            double *row = ui_times[samples++];
++            row[0] = end;
++            row[1] = (submit - ui_start) * 1000;
++            row[2] = (end - submit - graphics_wait_s) * 1000;
++            row[3] = graphics_wait_s * 1000;
++            if (samples == UI_FRAMES) {
++                replay_report();
++                samples = 0;
++                break;
++            }
++        } else if (samples < sizeof trace / sizeof *trace) {
+diff --git a/src/platform/windows.c b/src/platform/windows.c
+index 41b3d2c..99d3e59 100644
+--- a/src/platform/windows.c
++++ b/src/platform/windows.c
+@@ -119,0 +120,4 @@ bool platform_init(void) {
++    RECT size;
++    GetClientRect(window, &size);
++    width = size.right;
++    height = size.bottom;

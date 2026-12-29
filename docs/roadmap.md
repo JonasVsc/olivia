@@ -5,7 +5,7 @@ Blender, and developers edit and play a game without restarting the editor
 after each code change. Keep compilation, loading and frame times low as
 each capability lands.
 
-Tasks 004 through 011 are complete.
+Tasks 004 through 012 are complete.
 See the [specification](specification.md)
 for current behavior and the [task log](tasks/README.md) for verified results.
 
@@ -21,6 +21,7 @@ for current behavior and the [task log](tasks/README.md) for verified results.
 | [009](tasks/009.md) | Persistent scenes, hierarchy and inspector | [Move the marker and change its parent](README.md#edit-and-save-a-scene), save, reopen and compare the editor with the game. |
 | [010](tasks/010.md) | Olivia preview in the Blender viewport | [Compare the same scene in Blender, Olivia Editor and the standalone game](README.md#preview-olivia-in-blender), then change the copper finish and refresh. |
 | [011](tasks/011.md) | Auto Export on Save in Blender | [Enable the option](README.md#reload-a-blender-edit-during-play), edit the mesh and press **Ctrl+S**. See the change in Olivia Editor without restarting **Play**. |
+| [012](tasks/012.md) | Shared C23 GUI for the editor and games | Use the inspector, then [edit the game's HUD](README.md#edit-a-game-screen-in-c23) during **Play**. Verify the same controls on desktop and web. |
 
 ## Keep projects independent
 

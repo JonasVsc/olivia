@@ -1,4 +1,7 @@
 #include "olivia.h"
+#ifdef OLIVIA_UI
+#include "hud.h"
+#endif
 
 enum { QUARTER = ENGINE_TICK_HZ, TURN = 4 * QUARTER, ELEVATION_LIMIT = QUARTER * 75 / 90 };
 
@@ -130,8 +133,32 @@ static const float *simulate(void *storage, double elapsed_s, input_sample input
 }
 
 #ifndef OLIVIA_MODULE
+static game state;
+#endif
+
+#ifdef OLIVIA_UI
+void viewer_angles(const void *storage, int32_t *azimuth, int32_t *elevation) {
+#ifndef OLIVIA_MODULE
+    storage = &state;
+#endif
+    const game *camera = storage;
+    *azimuth = camera->azimuth * 75;
+    *elevation = camera->elevation * 75;
+}
+
+void viewer_reset(void *storage) {
+#ifndef OLIVIA_MODULE
+    storage = &state;
+#endif
+    game *camera = storage;
+    camera->azimuth = camera->elevation = 0;
+    camera->pending = 0;
+    camera->fraction = 0;
+}
+#endif
+
+#ifndef OLIVIA_MODULE
 const float *olivia_frame(double elapsed_s, input_sample input, uint32_t width, uint32_t height) {
-    static game state;
     return simulate(&state, elapsed_s, input, width, height);
 }
 #else

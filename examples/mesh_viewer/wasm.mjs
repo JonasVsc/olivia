@@ -149,3 +149,47 @@ assert.equal(positions(), xyz.byteOffset);
 assert.equal(indices(), triangles.byteOffset);
 assert.deepEqual([xyz, triangles], original);
 checkStorage();
+
+if (instance.exports.ui_data) {
+    const { ui_event, ui_data, ui_atlas, ui_bounds } = instance.exports;
+    const offset = ui_data();
+    const header = new Uint32Array(memory.buffer, offset, 2);
+    assert.ok(header[1] > 0 && header[1] <= 8192);
+    assert.ok(offset + 8 + header[1] * 24 <= memory.buffer.byteLength);
+    assert.ok(ui_atlas() > 0 && ui_atlas() + 4096 <= memory.buffer.byteLength);
+    function pressReset() {
+        const bounds = ui_bounds(3, 0);
+        assert.ok(bounds, "HUD_RESET");
+        const [x, y, w, h] = new Int32Array(memory.buffer, bounds, 4);
+        assert.ok(w > 0 && h > 0);
+        ui_event(2, x + (w >> 1), y + (h >> 1));
+    }
+    assert.equal(ui_bounds(0, 0), 0);
+    pressReset();
+    frame(0, 0, 0, 960, 540);
+    assert.notDeepEqual(t, initial, "discard old click on resize");
+    frame(0, 0, 0, 0, 0);
+    assert.equal(header[1], 0, "no stale quads");
+    frame(0, 0, 0, 960, 540);
+    pressReset();
+    ui_event(1, 400, 210);
+    ui_event(3, 400, 210);
+    frame(0, 0, 0, 960, 540);
+    assert.deepEqual(t, initial, "button reset");
+    const before = header[0];
+    frame(0, 0, 0, 960, 540);
+    assert.equal(header[0], before, "idle generation");
+    for (let i = 0; i < 15; i++) frame(1 / 15, right, 0, 960, 540);
+    assert.notEqual(header[0], before);
+    const quads = new Uint32Array(memory.buffer, offset + 8, header[1] * 6);
+    const text = Array.from(quads).filter((word, i) => i % 6 === 5 && word)
+        .map(word => String.fromCharCode(word & 255)).join("");
+    assert.ok(text.includes("90.00"), text);
+    ui_event(6, 0, 0);
+    frame(0, 0, 0, 960, 540);
+    ui_event(4, 0, 0);
+    ui_event(5, 0, 0);
+    assert.equal(frame(0, 0, 0, 960, 540), pointer);
+    assert.deepEqual(t, initial, "keyboard reset");
+    assert.equal(ui_data(), offset);
+}

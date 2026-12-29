@@ -17,3 +17,4 @@ and where to find the related documentation.
 - [Task 009](009.md) — 2026-12-28 — Edit, save and reopen a mesh hierarchy in Olivia Editor
 - [Task 010](010.md) — 2026-12-28 — Preview Olivia in the Blender viewport
 - [Task 011](011.md) — 2026-12-28 — Update Olivia Editor on save in Blender
+- [Task 012](012.md) — 2026-12-28 — Share a C23 GUI between Olivia Editor and games

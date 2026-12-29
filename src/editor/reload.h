@@ -2,12 +2,14 @@
 #define OLIVIA_RELOAD_H
 
 #include "olivia.h"
+#include "ui.h"
 #include "../mesh_file.h"
 #include "../scene.h"
 
 typedef struct module {
     void *handle;
     const olivia_api *api;
+    const ui_provider *ui;
     char path[96];
 } module;
 

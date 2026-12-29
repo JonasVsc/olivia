@@ -53,6 +53,21 @@ int main(void) {
     const olivia_mesh *mesh = NULL;
     const olivia_pbr *surface = NULL;
 #endif
+#ifdef OLIVIA_UI
+    static ui_context hud;
+    const ui_provider *provider = olivia_ui_query(OLIVIA_UI_ABI);
+    ui_error error = ui_validate(provider);
+    if (!error.reason) {
+        error = ui_load(&hud, provider->screen);
+    }
+    if (error.reason) {
+        fprintf(stderr, "Game UI %u: %s\n", error.id, error.reason);
+#ifdef OLIVIA_MESH_FILE
+        free(loaded.storage);
+#endif
+        return EXIT_FAILURE;
+    }
+#endif
     const bool opened = platform_init();
     const bool ready = opened && graphics_init(mesh, surface);
 #ifdef OLIVIA_MESH_FILE
@@ -62,6 +77,13 @@ int main(void) {
         fputs("Could not open the Olivia window.\n", stderr);
         return EXIT_FAILURE;
     }
+#ifdef OLIVIA_UI
+    if (ready && !graphics_ui_init()) {
+        graphics_shutdown();
+        platform_shutdown();
+        return EXIT_FAILURE;
+    }
+#endif
     if (!ready) {
         platform_shutdown();
         return EXIT_FAILURE;
@@ -83,12 +105,25 @@ int main(void) {
         const input_sample input = platform_input();
         previous_s = now_s;
 #endif
+        const ui_output *overlay = NULL;
+#ifdef OLIVIA_UI
+        const ui_input events = viewport_ui(platform_viewport());
+        if (!ui_layout(&hud, platform_width(), platform_height(), 1)) {
+            ui_action action = ui_route(&hud, events);
+            if (action.code) {
+                provider->act(NULL, action);
+            }
+        }
+#endif
         const float *transform = olivia_frame(elapsed_s, input, platform_width(), platform_height());
 #ifdef OLIVIA_SCENE_FILE
         scene_draw(&model, transform, surface != NULL, draw);
         transform = draw;
 #endif
-        if (!graphics_draw(transform, NULL)) {
+#ifdef OLIVIA_UI
+        overlay = ui_read(&hud, provider, NULL);
+#endif
+        if (!graphics_draw(transform, overlay)) {
             result = EXIT_FAILURE;
             break;
         }

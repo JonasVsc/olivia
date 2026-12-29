@@ -8,6 +8,8 @@ in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
+The inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
+use the same C23 controls.
 You can also [preview the saved scene in Blender](#preview-olivia-in-blender)
 with the game's camera, materials and lighting.
 Both games use **WASD** or the
@@ -225,8 +227,8 @@ ctest --test-dir build/009/editor --output-on-failure --no-tests=error
 ./build/009/editor/olivia_editor.exe build/009/editor
 ```
 
-Expect six passing tests, including `olivia_scene`, `olivia_session` and
-`olivia_panel`. At the initial 960 × 540 window size, the arrow starts
+Expect seven passing tests, including `olivia_scene`, `olivia_session`,
+`olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size, the arrow starts
 in the middle of a blue plaque about 234 pixels wide.
 
 1. Press **F2** in **Edit**. Select **Marker** in **Hierarchy**.
@@ -259,6 +261,65 @@ For distribution keep `marker.oscene` and `desktop-marker.omesh` beside
 the executable. See the [viewer guide](../examples/mesh_viewer/README.md#package-an-edited-scene)
 for the web and PBR builds, the [scene format](specification.md#persistent-scenes)
 for limits and the [measurements](benchmarks/2026-12-28-scenes.md) for costs.
+
+## Edit a game screen in C23
+
+Use a new copy of the viewer and the [Windows tools](#build-and-test-on-windows)
+with Node.js 22.2 or newer. Run these commands from the Olivia root
+in Developer PowerShell. The last command checks the screen and clicks
+the center of button 3 without opening a window.
+
+```powershell
+New-Item -ItemType Directory -Force build/012 | Out-Null
+Copy-Item examples/mesh_viewer build/012/viewer -Recurse
+cmake -S build/012/viewer -B build/012/editor -G Ninja "-DOLIVIA_ROOT=$PWD" -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DOLIVIA_BUILD_EDITOR=ON -DVIEWER_SCENE=ON -DVIEWER_UI=ON
+cmake --build build/012/editor
+ctest --test-dir build/012/editor --output-on-failure --no-tests=error
+./build/012/editor/olivia_ui_check.exe 960 540 3
+```
+
+Expect eight passing tests. Look for `clicked=3 action=1`, **Azimuth
+0.00** and **Reset view**. Omit the last argument to dump each control's
+ID, text, bounds, clip, focus and action without clicking. Try 480 × 270
+to check a smaller viewport.
+
+![Game HUD with azimuth at zero and Reset view above the marker](hud.png)
+
+1. Run `./build/012/editor/olivia_editor.exe build/012/editor`. Press
+   **F2** and edit the marker. Press **F5**, orbit with **Right** and
+   release the key. The game shows the current azimuth in degrees.
+2. In the copy of [hud.c](../examples/mesh_viewer/hud.c), move the
+   entire `HUD_RESET` initializer above `HUD_ANGLE` and rename its label
+   to `"Center"`. Keep its ID and action. Add `HUD_HEIGHT = 4` to the
+   first enum and append this node inside the `hud` array.
+
+   ```c
+   {.id = HUD_HEIGHT, .parent = HUD_ROOT, .kind = UI_NUMBER,
+    .label = "Elevation", .value = VIEW_ELEVATION, .align = UI_CENTER},
+   ```
+
+3. Save the file. Expect **Center** above both angles at the same camera
+   pose. Use **Tab** and **Enter** or click **Center**. Both angles
+   return to zero. Press **F5** to check the unsaved inspector edit.
+4. Close the editor before rebuilding its directory. Repeat the build,
+   test and screen check above. Button 3 now starts at (22, 22) and ID 4
+   reads **Elevation 0.00**. Launch `./build/012/editor/olivia.exe` to try
+   the linked game.
+
+For the browser, run these commands from the same directory with the
+[Wasm tools](#build-and-run-on-the-web). Expect two tests. Open the
+[viewer](http://127.0.0.1:8153/), orbit and reset. Stop the server with
+**Ctrl+C**.
+
+```powershell
+cmake -S build/012/viewer -B build/012/web -G Ninja "-DOLIVIA_ROOT=$PWD" --toolchain "$PWD/cmake/wasm32.cmake" -DCMAKE_BUILD_TYPE=Release -DVIEWER_SCENE=ON -DVIEWER_UI=ON
+cmake --build build/012/web
+ctest --test-dir build/012/web --output-on-failure --no-tests=error
+node tools/serve.mjs build/012/web
+```
+
+See the [screen contract](specification.md#shared-gui) for limits and
+the [GUI measurements](benchmarks/2026-12-28-ui.md) for performance.
 
 ## Preview Olivia in Blender
 
@@ -376,3 +437,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
   [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md),
   [Task 009](plans/009.md), [Task 010](plans/010.md) and [Task 011](plans/011.md).
+  [Task 012](plans/012.md) covers the shared C23 GUI.

@@ -1,4 +1,5 @@
 # Developer PowerShell 7 on Windows, with Vulkan, Ninja, Clang and Node.js.
+param([switch]$WithUI)
 # Exercise the editor in a scratch project. Faults affect only the copies.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -43,7 +44,8 @@ static unsigned attempts;
     }
     CREATE(asset->descriptors, vkCreateDescriptorPool, gpu.device, &pool);
 '@))
-cmake -S $game -B $tree -G Ninja "-DOLIVIA_ROOT=$work" -DCMAKE_C_COMPILER=clang @(
+$controls = if ($WithUI) { 'ON' } else { 'OFF' }
+cmake -S $game -B $tree -G Ninja "-DOLIVIA_ROOT=$work" "-DVIEWER_UI=$controls" -DCMAKE_C_COMPILER=clang @(
     '-DCMAKE_BUILD_TYPE=RelWithDebInfo', '-DOLIVIA_BUILD_EDITOR=ON', '-DVIEWER_PBR=ON', '-DBUILD_TESTING=OFF'
 )
 cmake --build $tree --target olivia_editor olivia_module
@@ -121,11 +123,48 @@ try {
     [IO.File]::WriteAllBytes($glb, $original)
     Wait-EditorEvent 'Asset Play' | Out-Null
     if ((Get-FileHash $binary).Hash -ne $initial) { throw 'Restore failed' }
+    if ((Get-Item $module.FullName).LastWriteTimeUtc -ne $module.LastWriteTimeUtc) {
+        throw 'Asset update rebuilt the game'
+    }
+    if ($WithUI) {
+        $hud = "$game/hud.c"
+        $code = [IO.File]::ReadAllText($hud)
+        [IO.File]::WriteAllText($hud, $code + "`n#error invalid screen")
+        Wait-EditorEvent 'Build failed' | Out-Null
+        [IO.File]::WriteAllText($hud, $code.Replace('.id = HUD_RESET', '.id = HUD_ANGLE'))
+        Wait-EditorEvent 'Rejected game UI' | Out-Null
+        Wait-EditorEvent 'Module publication failed' | Out-Null
+        Send-EditorEvent 514 0
+        Wait-EditorEvent 'Input Play' | Out-Null
+
+        # Move Reset to the top and show the second existing value slot.
+        $angle = $code.IndexOf('    {.id = HUD_ANGLE')
+        $button = $code.IndexOf('    {.id = HUD_RESET')
+        $end = $code.IndexOf('};', $button)
+        $number = $code.Substring($angle, $button - $angle)
+        $elevation = $number.Replace('HUD_ANGLE', '4').Replace('Azimuth', 'Elevation').Replace(
+            'VIEW_AZIMUTH', 'VIEW_ELEVATION')
+        $changedHUD = $code.Substring(0, $angle) +
+            $code.Substring($button, $end - $button).Replace('Reset view', 'Center') +
+            $number + $elevation + $code.Substring($end)
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        [IO.File]::WriteAllText($hud, $changedHUD)
+        Wait-EditorEvent 'Reloaded Play' | Out-Null
+        Write-Host "HUD reload ms: $($timer.Elapsed.TotalMilliseconds)"
+        $pose = $null
+        $point = (36 -shl 16) + 80
+        [ReloadWindow]::PostMessage($window, 513, 1, $point) | Out-Null
+        [ReloadWindow]::PostMessage($window, 514, 0, $point) | Out-Null
+        if ((Wait-EditorEvent 'Input Play') -notmatch 'm02=-?0\.0000000') {
+            throw 'Click on moved button failed to reset the camera'
+        }
+        Write-Host 'Passed UI rejection, replacement and reset'
+    }
     Send-EditorEvent 16 0
     if (!$process.WaitForExit(10000) -or $process.ExitCode) { throw 'Editor failed' }
     $log.Result | Set-Content "$work/commands.log"
-    if ($log.Result -match 'Building C|Linking|_spv\.h|VUID|SYNC-HAZARD|Validation Error' -or
-        (Get-Item $module.FullName).LastWriteTimeUtc -ne $module.LastWriteTimeUtc) {
+    if ($log.Result -match '_spv\.h|VUID|SYNC-HAZARD|Validation Error' -or
+        (!$WithUI -and $log.Result -match 'Building C|Linking')) {
         throw "Unexpected rebuild or validation error in $work/commands.log"
     }
     'Passed asset rollback, retry and supersession in Play'

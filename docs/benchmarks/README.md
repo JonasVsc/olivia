@@ -6,6 +6,10 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Shared C23 GUI](2026-12-28-ui.md) measured 0.169 ms
+  median GPU time for the marker and idle inspector, down from 1.780 ms.
+  The median presentation interval stayed near 16.7 ms.
+
 - [2026-12-28 — Auto Export on Save](2026-12-28-save.md) measured
   median save-to-presentation times of 309 ms for geometry, 469 ms
   for roughness and 455 ms for a packed texture.

@@ -7,6 +7,8 @@
 
 #include "../platform/platform.h"
 #include "../platform/surface.h"
+#include "../ui/font.h"
+#include "ui_spv.h"
 #include "mesh_spv.h"
 #include "pbr_spv.h"
 #include "triangle_spv.h"
@@ -46,6 +48,10 @@ typedef struct frame {
     VkFence done;
     VkSemaphore acquired;
     image depth;
+    buffer instances;
+    void *mapped;
+    const ui_output *source;
+    uint32_t generation;
 } frame;
 
 typedef struct target {
@@ -68,7 +74,11 @@ static struct renderer {
     VkPipeline pipeline;
     VkShaderStageFlags stages;
     uint32_t transform_bytes;
-    mesh_resources asset, unfinished;
+    mesh_resources asset, unfinished, font;
+    VkPipelineLayout ui_layout;
+    VkPipeline ui_pipeline;
+    VkDescriptorSetLayout ui_textures;
+    VkDescriptorSet atlas;
     VkSampler sampler;
     VkDescriptorSetLayout texture_layout;
     VkFormat depth_format;
@@ -380,25 +390,26 @@ static bool upload_mesh(mesh_resources *asset, const olivia_mesh *mesh, const ol
     return true;
 }
 
-static bool create_pipeline(void) {
-    const bool indexed = gpu.asset.index_count != 0;
-    const bool pbr = gpu.asset.draw_count != 0;
+static bool create_pipeline(bool ui) {
+    const bool indexed = !ui && gpu.asset.index_count != 0;
+    const bool pbr = !ui && gpu.asset.draw_count != 0;
     const VkPushConstantRange constants = {
-        .stageFlags = gpu.stages,
-        .size = gpu.transform_bytes + (pbr ? sizeof(gpu.asset.draws->material) : 0),
+        .stageFlags = ui ? VK_SHADER_STAGE_VERTEX_BIT : gpu.stages,
+        .size = ui ? 16 : gpu.transform_bytes + (pbr ? sizeof(gpu.asset.draws->material) : 0),
     };
     const VkPipelineLayoutCreateInfo layout = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = pbr,
-        .pSetLayouts = &gpu.texture_layout,
+        .setLayoutCount = ui || pbr,
+        .pSetLayouts = ui ? &gpu.ui_textures : &gpu.texture_layout,
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &constants,
     };
-    CREATE(gpu.layout, vkCreatePipelineLayout, gpu.device, &layout);
+    VkPipelineLayout *pipeline_layout = ui ? &gpu.ui_layout : &gpu.layout;
+    CREATE(*pipeline_layout, vkCreatePipelineLayout, gpu.device, &layout);
     const VkShaderModuleCreateInfo module = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = pbr ? sizeof(pbr_spv) : indexed ? sizeof(mesh_spv) : sizeof(triangle_spv),
-        .pCode = pbr ? pbr_spv : indexed ? mesh_spv : triangle_spv,
+        .codeSize = ui ? sizeof(ui_spv) : pbr ? sizeof(pbr_spv) : indexed ? sizeof(mesh_spv) : sizeof(triangle_spv),
+        .pCode = ui ? ui_spv : pbr ? pbr_spv : indexed ? mesh_spv : triangle_spv,
     };
     VkShaderModule shader;
     CREATE(shader, vkCreateShaderModule, gpu.device, &module);
@@ -416,6 +427,11 @@ static bool create_pipeline(void) {
     };
     const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
     const VkPipelineColorBlendAttachmentState attachment = {
+        .blendEnable = ui,
+        .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
         .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                           VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
     };
@@ -428,6 +444,11 @@ static bool create_pipeline(void) {
         {1, 1, VK_FORMAT_R32G32B32_SFLOAT, 0},
         {2, 1, VK_FORMAT_R32G32_SFLOAT, 3 * sizeof(float)},
     };
+    const VkVertexInputBindingDescription instances = {0, sizeof(ui_quad), VK_VERTEX_INPUT_RATE_INSTANCE};
+    const VkVertexInputAttributeDescription fields[] = {
+        {0, 0, VK_FORMAT_R32G32B32A32_SINT, 0},
+        {1, 0, VK_FORMAT_R32G32_UINT, offsetof(ui_quad, color)},
+    };
     const VkGraphicsPipelineCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .pNext = &rendering,
@@ -435,14 +456,14 @@ static bool create_pipeline(void) {
         .pStages = stages,
         .pVertexInputState = &(VkPipelineVertexInputStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-            .vertexBindingDescriptionCount = pbr ? 2 : indexed,
-            .pVertexBindingDescriptions = bindings,
-            .vertexAttributeDescriptionCount = pbr ? 3 : indexed,
-            .pVertexAttributeDescriptions = attributes,
+            .vertexBindingDescriptionCount = ui ? 1 : pbr ? 2 : indexed,
+            .pVertexBindingDescriptions = ui ? &instances : bindings,
+            .vertexAttributeDescriptionCount = ui ? 2 : pbr ? 3 : indexed,
+            .pVertexAttributeDescriptions = ui ? fields : attributes,
         },
         .pInputAssemblyState = &(VkPipelineInputAssemblyStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-            .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+            .topology = ui ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
         },
         .pViewportState = &(VkPipelineViewportStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
@@ -472,10 +493,10 @@ static bool create_pipeline(void) {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
             .dynamicStateCount = 2, .pDynamicStates = states,
         },
-        .layout = gpu.layout,
+        .layout = *pipeline_layout,
     };
     VkResult result = vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1, &info, NULL,
-                                                &gpu.pipeline);
+                                                ui ? &gpu.ui_pipeline : &gpu.pipeline);
     vkDestroyShaderModule(gpu.device, shader, NULL);
     return success(result, "create graphics pipeline");
 }
@@ -591,15 +612,18 @@ static bool upload_textures(mesh_resources *asset, const olivia_pbr *surface) {
     const olivia_texture white = {
         .width = 1, .height = 1, .levels = 1, .size_bytes = sizeof pixel, .pixels = pixel,
     };
-    asset->textures = calloc(surface->texture_count + 1, sizeof(*asset->textures));
+    const bool font = asset == &gpu.font;
+    const uint32_t count = surface->texture_count + !font;
+    asset->textures = calloc(count, sizeof(*asset->textures));
     if (!asset->textures) {
         return false;
     }
-    asset->texture_count = surface->texture_count + 1;
+    asset->texture_count = count;
     size_t bytes = 0;
     for (uint32_t i = 0; i < asset->texture_count; ++i) {
         const olivia_texture *src = i < surface->texture_count ? &surface->textures[i] : &white;
-        const VkFormat format = src->srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+        const VkFormat format = font ? VK_FORMAT_R32_UINT :
+                                src->srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
         const VkExtent2D extent = {src->width, src->height};
         if (!create_image(&asset->textures[i], format, extent, src->levels,
                           VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
@@ -840,7 +864,7 @@ static bool init_renderer(const olivia_mesh *mesh, const olivia_pbr *surface, bo
     gpu.transform_bytes = (surface ? 20 : mesh ? 16 : 4) * sizeof(float);
     return create_instance(windowed) && select_device(&family) && create_frames(family) &&
            (!surface || create_texture_layout()) &&
-           (!mesh || upload_asset(&gpu.asset, mesh, surface)) && create_pipeline();
+           (!mesh || upload_asset(&gpu.asset, mesh, surface)) && create_pipeline(false);
 }
 
 bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface) {
@@ -849,6 +873,54 @@ bool graphics_init(const olivia_mesh *mesh, const olivia_pbr *surface) {
         return false;
     }
     return true;
+}
+
+bool graphics_ui_init(void) {
+    const olivia_texture texture = {
+        .width = 8, .height = 128, .levels = 1,
+        .size_bytes = sizeof ui_font, .pixels = (const uint8_t *)ui_font,
+    };
+    const olivia_pbr source = {.textures = &texture, .texture_count = 1};
+    if (!upload_textures(&gpu.font, &source)) {
+        return false;
+    }
+    const VkDescriptorSetLayoutBinding binding = {
+        1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL,
+    };
+    const VkDescriptorSetLayoutCreateInfo layout = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1, .pBindings = &binding,
+    };
+    CREATE(gpu.ui_textures, vkCreateDescriptorSetLayout, gpu.device, &layout);
+    const VkDescriptorPoolSize size = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1};
+    const VkDescriptorPoolCreateInfo pool = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &size,
+    };
+    CREATE(gpu.font.descriptors, vkCreateDescriptorPool, gpu.device, &pool);
+    const VkDescriptorSetAllocateInfo allocate = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = gpu.font.descriptors,
+        .descriptorSetCount = 1, .pSetLayouts = &gpu.ui_textures,
+    };
+    if (!success(vkAllocateDescriptorSets(gpu.device, &allocate, &gpu.atlas), "allocate UI set")) {
+        return false;
+    }
+    const VkDescriptorImageInfo info = texture_info(&gpu.font, 0);
+    const VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = gpu.atlas,
+        .dstBinding = 1, .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = &info,
+    };
+    vkUpdateDescriptorSets(gpu.device, 1, &write, 0, NULL);
+    for (size_t i = 0; i < FRAME_COUNT; ++i) {
+        frame *f = &gpu.frames[i];
+        if (!map_buffer(&f->instances, UI_MAX_QUADS * sizeof(ui_quad),
+                        VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, &f->mapped)) {
+            return false;
+        }
+    }
+    return create_pipeline(true);
 }
 
 bool graphics_replace(const olivia_mesh *mesh, const olivia_pbr *surface) {
@@ -888,11 +960,19 @@ void graphics_shutdown(void) {
         }
         destroy_asset(&gpu.asset);
         destroy_asset(&gpu.unfinished);
+        destroy_asset(&gpu.font);
+        vkDestroyPipeline(gpu.device, gpu.ui_pipeline, NULL);
+        vkDestroyPipelineLayout(gpu.device, gpu.ui_layout, NULL);
+        vkDestroyDescriptorSetLayout(gpu.device, gpu.ui_textures, NULL);
         vkDestroyPipeline(gpu.device, gpu.pipeline, NULL);
         vkDestroyPipelineLayout(gpu.device, gpu.layout, NULL);
         vkDestroyDescriptorSetLayout(gpu.device, gpu.texture_layout, NULL);
         vkDestroySampler(gpu.device, gpu.sampler, NULL);
         for (uint32_t i = 0; i < FRAME_COUNT; ++i) {
+            if (gpu.frames[i].mapped) {
+                vkUnmapMemory(gpu.device, gpu.frames[i].instances.memory);
+            }
+            destroy_buffer(&gpu.frames[i].instances);
             vkDestroyFence(gpu.device, gpu.frames[i].done, NULL);
             vkDestroySemaphore(gpu.device, gpu.frames[i].acquired, NULL);
         }
@@ -908,46 +988,26 @@ void graphics_shutdown(void) {
     gpu = (struct renderer){0};
 }
 
-static void record_overlay(VkCommandBuffer cmd, const graphics_overlay *overlay) {
-    // Batch consecutive spans of the same color without reordering layers.
-    enum { BATCH = 128 };
-    VkClearRect spans[BATCH];
-    size_t i = 0;
-    while (i < overlay->count) {
-        const uint32_t rgb = overlay->rects[i].rgb;
-        uint32_t count = 0;
-        do {
-            const graphics_rect *r = &overlay->rects[i++];
-            const int x = r->x < 0 ? 0 : r->x;
-            const int y = r->y < 0 ? 0 : r->y;
-            // Clear rectangles must fit the current image even during resize.
-            const int64_t right = (int64_t)r->x + r->width;
-            const int64_t bottom = (int64_t)r->y + r->height;
-            const int64_t w = (right < gpu.extent.width ? right : gpu.extent.width) - x;
-            const int64_t h = (bottom < gpu.extent.height ? bottom : gpu.extent.height) - y;
-            if (w > 0 && h > 0) {
-                spans[count++] = (VkClearRect){
-                    .rect.offset = {x, y},
-                    .rect.extent = {(uint32_t)w, (uint32_t)h},
-                    .layerCount = 1,
-                };
-            }
-        } while (count < BATCH && i < overlay->count && overlay->rects[i].rgb == rgb);
-        if (count) {
-            const VkClearAttachment fill = {
-                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                .clearValue.color.float32 = {
-                    ((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f,
-                    (rgb & 255) / 255.0f, 1.0f,
-                },
-            };
-            vkCmdClearAttachments(cmd, 1, &fill, count, spans);
-        }
+static void record_overlay(frame *slot, const ui_output *overlay) {
+    // The fence for this slot has signaled. The other slot can still be in use.
+    if (slot->source != overlay || slot->generation != overlay->generation) {
+        memcpy(slot->mapped, overlay->quads, overlay->count * sizeof(ui_quad));
+        slot->source = overlay;
+        slot->generation = overlay->generation;
     }
+    const float scale[4] = {2.0f / gpu.extent.width, -2.0f / gpu.extent.height};
+    const VkDeviceSize offset = 0;
+    const VkCommandBuffer cmd = slot->commands;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.ui_pipeline);
+    vkCmdPushConstants(cmd, gpu.ui_layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof scale, scale);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, gpu.ui_layout,
+                            0, 1, &gpu.atlas, 0, NULL);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &slot->instances.handle, &offset);
+    vkCmdDraw(cmd, 4, overlay->count, 0, 0);
 }
 
-static bool record_draw(const frame *slot, VkImage output, VkImageView view,
-                        const float *transform, const graphics_overlay *overlay) {
+static bool record_draw(frame *slot, VkImage output, VkImageView view,
+                        const float *transform, const ui_output *overlay) {
     const mesh_resources *asset = &gpu.asset;
     const VkCommandBuffer cmd = slot->commands;
     const VkCommandBufferBeginInfo begin = {
@@ -1052,7 +1112,7 @@ static bool record_draw(const frame *slot, VkImage output, VkImageView view,
         vkCmdDraw(cmd, 3, 1, 0, 0);
     }
     if (overlay) {
-        record_overlay(cmd, overlay);
+        record_overlay(slot, overlay);
     }
     vkCmdEndRendering(cmd);
     dependency.imageMemoryBarrierCount = 1;
@@ -1145,7 +1205,7 @@ bool graphics_presented(void) {
     return gpu.presented;
 }
 
-bool graphics_draw(const float *transform, const graphics_overlay *overlay) {
+bool graphics_draw(const float *transform, const ui_output *overlay) {
     gpu.presented = false;
     if (gpu.unfinished.staging.handle) {
         return false;
@@ -1161,7 +1221,7 @@ bool graphics_draw(const float *transform, const graphics_overlay *overlay) {
     if (!gpu.extent.width || !gpu.extent.height) {
         return true;
     }
-    const frame *current = &gpu.frames[gpu.next_frame];
+    frame *current = &gpu.frames[gpu.next_frame];
 #ifdef OLIVIA_BENCHMARK
     double start_s = platform_time_s();
 #endif

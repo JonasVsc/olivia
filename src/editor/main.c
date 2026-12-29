@@ -1,3 +1,4 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
 #include "session.h"
 #include "panel.h"
@@ -7,6 +8,7 @@
 #include <stdlib.h>
 
 #ifdef OLIVIA_BENCHMARK
+#include "../../benchmarks/ui_replay.h"
 // Preserve presentation timestamps without file I/O in the measured loop.
 static double trace[1000000];
 static size_t samples;
@@ -22,15 +24,31 @@ static void title(const session *s, bool restart, bool dirty) {
 
 static int run(session *s, module **active, asset_update **asset, double start_s) {
     static panel inspector;
+    static ui_context hud;
+    const ui_provider *provider = (*active)->ui;
+    if (provider && ui_load(&hud, provider->screen).reason) {
+        return EXIT_FAILURE;
+    }
     module *pending = NULL;
     int result = EXIT_SUCCESS;
     bool first = true;
     bool asset_changed = false;
     double asset_ms = 0;
     double previous = platform_time_s();
+#ifdef OLIVIA_BENCHMARK
+    const char *replay = getenv("OLIVIA_UI_REPLAY");
+#endif
     title(s, false, false);
     while (platform_poll()) {
-        const viewport_input mouse = platform_viewport();
+        viewport_input mouse = platform_viewport();
+        uint32_t w = platform_width(), h = platform_height();
+        input_sample keys = platform_input();
+#ifdef OLIVIA_BENCHMARK
+        if (replay) {
+            mouse = replay_input(replay, samples, &w, &h);
+            keys = (input_sample){.held = INPUT_RIGHT};
+        }
+#endif
         const bool selected = s->selected;
         module *candidate = reload_poll();
         if (!candidate && pending && !s->playing) {
@@ -56,6 +74,14 @@ static int run(session *s, module **active, asset_update **asset, double start_s
                     pending = candidate;
                     fputs("Layout changed. Stop Play with F5 to install.\n", stderr);
                 } else {
+                    // The worker validated this immutable definition before
+                    // publishing it. No allocations or module data survive unload.
+                    provider = candidate->ui;
+                    if (provider) {
+                        (void)ui_load(&hud, provider->screen);
+                    } else {
+                        hud.count = 0;
+                    }
                     reload_retire(*active);
                     *active = candidate;
                     swapped = true;
@@ -81,28 +107,69 @@ static int run(session *s, module **active, asset_update **asset, double start_s
                         "Upload failed for %s. Keeping current asset.\n", reload_asset_path());
             }
         }
+#ifdef OLIVIA_BENCHMARK
+        const double ui_start = platform_time_s();
+#endif
         const bool dirty = inspector.dirty;
-        const graphics_overlay *overlay = NULL;
+        const ui_output *overlay = NULL;
+        if (provider && s->playing && !mouse.toggle) {
+            const bool resized = ui_layout(&hud, w, h, 1);
+            if (!resized && !swapped) {
+                const ui_action action = ui_route(&hud, viewport_ui(mouse));
+                if (action.code) {
+                    provider->act(s->state, action);
+                }
+            }
+        } else if (provider && mouse.toggle) {
+            (void)ui_route(&hud, (ui_input){.cancel = true});
+        }
         // Apply clicks before composing this frame. Discard any click in
         // the same input batch as a transition into or out of Play.
         if (s->model && s->playing == mouse.toggle) {
             overlay = panel_update(&inspector, mouse.toggle ? (viewport_input){.toggle = true} : mouse,
-                                   platform_width(), platform_height(), s->model, reload_scene_path());
+                                   w, h, s->model, reload_scene_path());
         }
         const double now = platform_time_s();
-        const float *t = session_frame(s, mouse, platform_input(), now - previous,
-                                       platform_width(), platform_height());
+        double elapsed = now - previous;
+#ifdef OLIVIA_BENCHMARK
+        if (replay) {
+            elapsed = 1.0 / 60;
+        }
+#endif
+        const float *t = session_frame(s, mouse, keys, elapsed, w, h);
+        if (s->playing && provider) {
+            ui_layout(&hud, w, h, 1);
+            overlay = ui_read(&hud, provider, s->state);
+        }
         previous = now;
         if (mouse.toggle || selected != s->selected || inspector.dirty != dirty) {
             title(s, pending && s->playing, inspector.dirty);
         }
+#ifdef OLIVIA_BENCHMARK
+        const double submit = platform_time_s();
+#endif
         if (!graphics_draw(t, overlay)) {
             result = EXIT_FAILURE;
             break;
         }
         const double end = platform_time_s();
 #ifdef OLIVIA_BENCHMARK
-        if (samples < sizeof trace / sizeof *trace) {
+        if (replay) {
+            if (graphics_wait_s < 0) {
+                result = EXIT_FAILURE;
+                break;
+            }
+            double *row = ui_times[samples++];
+            row[0] = end;
+            row[1] = (submit - ui_start) * 1000;
+            row[2] = (end - submit - graphics_wait_s) * 1000;
+            row[3] = graphics_wait_s * 1000;
+            if (samples == UI_FRAMES) {
+                replay_report();
+                samples = 0;
+                break;
+            }
+        } else if (samples < sizeof trace / sizeof *trace) {
             trace[samples++] = end;
         }
         if (graphics_wait_s < 0) {
@@ -147,7 +214,9 @@ int main(int argc, char **argv) {
         fputs("Invalid initial game ABI, storage or mesh.\n", stderr);
     } else if (platform_init()) {
         if (graphics_init(session_mesh(&s), session_surface(&s))) {
-            result = run(&s, &active, &asset, start_s);
+            if (graphics_ui_init()) {
+                result = run(&s, &active, &asset, start_s);
+            }
             graphics_shutdown();
         }
         platform_shutdown();

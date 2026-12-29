@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
+#include "../ui/core.h"
 #include "../platform/platform.h"
 #include "../scene_file.h"
 
@@ -251,6 +252,20 @@ static module *load_copy(void) {
         fputs("Cannot load module or find olivia_query.\n", stderr);
         reload_release(image);
         return NULL;
+    }
+#ifdef _WIN32
+    ui_query_fn controls = (ui_query_fn)GetProcAddress(image->handle, "olivia_ui_query");
+#else
+    ui_query_fn controls = (ui_query_fn)dlsym(image->handle, "olivia_ui_query");
+#endif
+    if (controls) {
+        image->ui = controls(OLIVIA_UI_ABI);
+        const ui_error error = ui_validate(image->ui);
+        if (error.reason) {
+            fprintf(stderr, "Rejected game UI %u: %s\n", error.id, error.reason);
+            reload_release(image);
+            return NULL;
+        }
     }
     uint32_t abi = asset.target[0] ? OLIVIA_ASSET_ABI : OLIVIA_PBR_ABI;
     image->api = query(abi);
