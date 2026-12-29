@@ -1,11 +1,13 @@
 # Developer PowerShell 7, a trusted desktop build and a scratch viewer copy.
-# -Copper replaces reference.glb in that copy. -Checks corrupts and repairs its build artifact.
+# -Copper replaces reference.glb. -SaveChecks saves the scratch reference.blend and GLB.
+# -Checks corrupts and repairs the build artifact.
 param(
     [Parameter(Mandatory)][string] $Build,
     [Parameter(Mandatory)][string] $Output,
     [string] $Config = 'Release',
     [switch] $Copper,
     [switch] $Checks,
+    [switch] $SaveChecks,
     [string] $Blender = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -35,6 +37,7 @@ foreach ($argument in '--factory-startup', '--disable-autoexec', '--no-window-fo
 }
 if ($Copper) { $info.ArgumentList.Add('--copper') }
 if ($Checks) { $info.ArgumentList.Add('--checks') }
+if ($SaveChecks) { $info.ArgumentList.Add('--save-checks') }
 
 $process = [Diagnostics.Process]::Start($info)
 try {
@@ -58,6 +61,7 @@ try {
     $errors.Result
     "OLIVIA_BLENDER peak_bytes=$peak"
     if ($process.ExitCode -or $log.Result -notmatch '(?m)^OLIVIA_CAPTURE passed\r?$' -or
+        ($SaveChecks -and $log.Result -notmatch '(?m)^OLIVIA_PENDING_SAVE passed\r?$') -or
         ($log.Result + $errors.Result) -match 'Traceback \(most recent call last\)') {
         throw "No successful viewport capture (exit $($process.ExitCode))"
     }

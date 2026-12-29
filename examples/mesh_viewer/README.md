@@ -55,14 +55,29 @@ selects `marker.glb` by default or `reference.glb` with `-DVIEWER_PBR=ON`.
 2. Open the corresponding `.blend` in Blender 5.3.1. In the **Scripting**
    workspace, use the **Text Editor** to open [tools/blender.py](../../tools/blender.py)
    from the Olivia checkout. Choose **Run Script** once per Blender session.
-3. Edit the [marker](#export-the-source) or the [materials](#export-the-pbr-scene).
-   Return to **Object Mode** and choose **File > Export > Export to Olivia**.
-   The command exports the current scene. Save the `.blend` separately
-   if you want to keep the source edits.
-4. Look for `Asset Play` in the editor terminal. The new shape or finish
+3. In the **3D Viewport**, press **N** to open the sidebar and select
+   **Olivia**. Check that the destination matches the GLB watched by the
+   editor. Enable **Auto Export on Save**. Each save replaces that file
+   even if the editor is closed. You can use any Blender render engine.
+4. Edit the [marker](#export-the-source) or the [materials](#export-the-pbr-scene).
+   Save or pack modified PNGs first. Press **Ctrl+S** in **Object Mode**
+   or mesh **Edit Mode**. Check the **Olivia Export** panel for the result.
+   You can also export without saving the source through **File > Export >
+   Export to Olivia** in **Object Mode**.
+5. Look for `Asset Play` in the editor terminal. The new shape or finish
    should appear at the same camera angle. Orbit again, then press **F5**
-   to return to the front view with the new asset. Repeat the export
-   without editing and look for `Unchanged asset`.
+   to return to the front view with the new asset. Save again without
+   editing and look for `Unchanged asset`. In **Edit**, a changed export
+   produces `Asset Edit`.
+
+Automatic export starts off. Enable it again after opening a file or
+using **Save As** to change paths. **Save Copy** to another path leaves
+the original choice and both exports alone. Overwriting the active
+`.blend` with **Save Copy** triggers export just like a normal save.
+If a Blender preview is refreshing,
+Olivia holds the latest saved export until it finishes. Turning off
+the option cancels that pending export. Click **Refresh** again to
+update Blender's preview.
 
 The command uses Blender's binary glTF exporter with **+Y Up**. It
 exports positions alone for a mesh without material slots and includes
@@ -70,7 +85,9 @@ normals, UVs and materials for a mesh with slots. It replaces the GLB
 only after the temporary export succeeds. If Blender reports a material
 error, fix the named graph. If the editor reports a preparation error,
 check the [asset limits](../../docs/specification.md#compiled-mesh-assets).
-Export again to retry. Leave the build directory to the editor while it runs.
+The source can save successfully even if the export fails. Fix the
+reported cause and press **Ctrl+S** again to retry. Leave the build
+directory to the editor while it runs.
 
 ## Compare two standalone builds
 
@@ -295,3 +312,20 @@ change. The rejection test deliberately fails publication and connects a
 **Noise Texture** to **Polished copper**. It verifies that the previous
 GLB keeps its bytes and modification time. The final exports restore the
 originals for the [reference comparison](#compare-reference-images).
+
+Run the save checks on the same restored copies. Each command saves a
+temporary copy and exercises successful saves, failure, retry, **Save
+Copy**, **Save As** and file changes. Expect `OLIVIA_SAVE marker passed`
+and `OLIVIA_SAVE reference passed`. The write errors are intentional.
+
+```powershell
+foreach ($name in 'marker', 'reference') {
+    blender --background --factory-startup --disable-autoexec "build/008/viewer/$name.blend" --python-exit-code 1 --python tests/blender.py -- save
+}
+```
+
+To test overlapping saves, follow the [viewport check](#check-the-blender-viewport)
+on a fresh PBR copy. Add `-SaveChecks` to the launcher command. This
+also saves the copied `reference.blend`. Expect `OLIVIA_PENDING_SAVE passed`.
+For the **Ctrl+S** shortcut and editor checks, run the
+[save benchmark](../../docs/benchmarks/2026-12-28-save.md).

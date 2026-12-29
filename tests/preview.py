@@ -1,6 +1,7 @@
 """Capture Olivia in Blender's actual viewport. Launch with tests/preview.ps1."""
 
 from io import BytesIO
+import json
 from pathlib import Path
 import runpy
 import sys
@@ -72,6 +73,18 @@ def reject(operator, reason):
         raise AssertionError(f"Expected rejection for {reason}")
 
 
+def truncate_preview():
+    # Simulate a short file from a helper that reported success.
+    open_file = Path.open
+
+    def truncated(path, *args, **kwargs):
+        if path == preview.frame:
+            return BytesIO(b"short")
+        return open_file(path, *args, **kwargs)
+
+    return patch.object(Path, "open", truncated)
+
+
 def check_retries():
     saved = preview.pixels
     glb = blend.with_suffix(".glb")
@@ -103,15 +116,7 @@ def check_retries():
     finally:
         mesh.write_bytes(original)
 
-    # Simulate a short file from a helper that reported success.
-    open_file = Path.open
-
-    def truncated(path, *args, **kwargs):
-        if path == preview.frame:
-            return BytesIO(b"short")
-        return open_file(path, *args, **kwargs)
-
-    with patch.object(Path, "open", truncated):
+    with truncate_preview():
         yield from refresh("read 5")
     if preview.pixels is not saved:
         raise AssertionError("Lost the last valid frame")
@@ -158,6 +163,61 @@ def settings(view):
             scene.display_settings.display_device, scene.display_settings.emulation)
 
 
+def check_pending_save(view):
+    wm = bpy.context.window_manager
+    auto = script["auto_export"]
+    glb = blend.with_suffix(".glb")
+    original = glb.read_bytes()
+    roughness = bpy.data.materials["Polished copper"].node_tree.nodes["Principled BSDF"].inputs["Roughness"]
+    saved = settings(view)
+    wm.olivia_auto_export = True
+    for cancel in (True, False):
+        if "FINISHED" not in bpy.ops.olivia.refresh():
+            raise AssertionError("Refresh did not start")
+        previous = None
+        for value in (0.5, 0.75):
+            roughness.default_value = value
+            if "FINISHED" not in bpy.ops.wm.save_mainfile() or not auto.pending:
+                raise AssertionError(f"Missing deferred export: {auto.message}")
+            if previous and previous.exists():
+                raise AssertionError("Leaked superseded export")
+            previous = auto.pending[0]
+        roughness.default_value = 0.125  # Never saved.
+        if glb.read_bytes() != original or settings(view) != saved:
+            raise AssertionError("Publication or viewport change during refresh")
+        if cancel:
+            wm.olivia_auto_export = False
+            wm.olivia_auto_export = True
+        while preview.process:
+            yield 0.05
+        if previous.exists() or auto.pending or auto.failed:
+            raise AssertionError(f"Pending export cleanup failed: {auto.message}")
+        if cancel and (glb.read_bytes() != original or preview.error):
+            raise AssertionError("Disabled export reached the GLB or invalidated the preview")
+    data = glb.read_bytes()
+    model = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    copper = next(m for m in model["materials"] if m["name"] == "Polished copper")
+    if copper["pbrMetallicRoughness"]["roughnessFactor"] != 0.75 or "Refresh" not in preview.error:
+        raise AssertionError("Expected the latest saved copper and a stale preview")
+    # The saved export can succeed even if the in-flight preview fails.
+    # Keep the reason for that failure visible alongside the export status.
+    if "FINISHED" not in bpy.ops.olivia.refresh():
+        raise AssertionError("Refresh did not start")
+    roughness.default_value = 0.25
+    if "FINISHED" not in bpy.ops.wm.save_mainfile() or not auto.pending:
+        raise AssertionError("Missing save during failed refresh")
+    with truncate_preview():
+        while preview.process:
+            yield 0.05
+    if "read 5" not in preview.error or auto.pending or auto.failed:
+        raise AssertionError(f"Lost refresh error or pending export: {preview.error}, {auto.message}")
+    wm.olivia_auto_export = False
+    if glb.read_bytes() != original:
+        raise AssertionError("Failed to restore original export")
+    yield from refresh()
+    print("OLIVIA_PENDING_SAVE passed")
+
+
 def run():
     area = next(a for a in bpy.context.screen.areas if a.type == "VIEW_3D")
     region = next(r for r in area.regions if r.type == "WINDOW")
@@ -191,6 +251,8 @@ def run():
         if "--checks" in flags:
             yield from check_resize(area)
             yield from check_retries()
+        if "--save-checks" in flags:
+            yield from check_pending_save(view)
         if "--copper" in flags:
             tree = bpy.data.materials["Polished copper"].node_tree
             tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.75

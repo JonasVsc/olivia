@@ -148,8 +148,9 @@ The [Blender 5.3 script](../tools/blender.py) registers **Olivia** as a
 session render engine. **Refresh** in **Render Properties > Olivia Preview**
 uses the last exported GLB and saved scene. It does not export edits,
 track unsaved placement, orbit with the Blender camera or provide a
-final render. Use **File > Export > Export to Olivia** for mesh and
-material edits. Save placement in Olivia Editor. Refresh after either change.
+final render. Use **File > Export > Export to Olivia** or
+[Auto Export on Save](#live-asset-replacement) for mesh and material
+edits. Save placement in Olivia Editor. Refresh after either change.
 
 Select a trusted desktop build of the [viewer](../examples/mesh_viewer/CMakeLists.txt)
 with `VIEWER_SCENE=ON`. The configuration must match the single build
@@ -466,6 +467,31 @@ uses the position-only profile. With materials, the operator checks the
 before invoking the glTF exporter. An unsupported connection reports the
 material. Only a successful temporary export replaces the same-stem GLB.
 The compiler checks the exported format and limits separately.
+
+**3D Viewport > Sidebar > Olivia > Auto Export on Save** starts off.
+Enabling it binds the current saved `.blend` path for this session.
+It works independently of the preview engine and build selection.
+**Ctrl+S** and **File > Save** to that same path prepare the GLB after
+a successful source save, including from mesh **Edit Mode**. Blender
+temporarily switches to **Object Mode** for glTF export, then restores
+the editing mode. The manual operator still requires **Object Mode**.
+
+The destination in the save event must match both the bound path and
+the active file. Saving a copy elsewhere or failing to save leaves
+the opt-in intact without triggering an export. Blender 5.3.1 also
+reports a copy written over the active path as a save to that path.
+It triggers the same export as **Ctrl+S**. Changing the active
+path, loading a file or unregistering clears the opt-in. The **Olivia
+Export** panel shows the target and reports the last result. An export
+failure preserves the saved source and prior GLB. Save again to retry.
+
+During an active preview refresh, only the most recent eligible save
+can publish after refresh. The temporary GLB contains that save's
+edits. Later unsaved changes stay in Blender. Disabling automatic export,
+switching files, unregistering or exiting cancels pending publication.
+A successful export marks an existing preview stale until **Refresh**.
+If a refresh fails while an export waits, the preview panel retains
+the refresh error and the export panel reports the publication result.
 
 In **Edit** and **Play**, a new GLB modification time triggers
 `cmake --build . --target olivia_asset_<name> --config <configuration>`.

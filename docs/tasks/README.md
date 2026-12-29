@@ -16,3 +16,4 @@ and where to find the related documentation.
 - [Task 008](008.md) — 2026-12-28 — Reload Blender edits during Play without resetting the camera
 - [Task 009](009.md) — 2026-12-28 — Edit, save and reopen a mesh hierarchy in Olivia Editor
 - [Task 010](010.md) — 2026-12-28 — Preview Olivia in the Blender viewport
+- [Task 011](011.md) — 2026-12-28 — Update Olivia Editor on save in Blender

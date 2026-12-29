@@ -6,6 +6,9 @@ before comparing results from separate reports.
 
 ## Reports
 
+- [2026-12-28 — Auto Export on Save](2026-12-28-save.md) measured
+  median save-to-presentation times of 309 ms for geometry, 469 ms
+  for roughness and 455 ms for a packed texture.
 - [2026-12-28 — Blender viewport preview](2026-12-28-preview.md) measured
   a median 245.41 ms from **Refresh** to drawing the PBR frame and
   258.70 ms after changing copper roughness.

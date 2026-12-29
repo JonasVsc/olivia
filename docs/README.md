@@ -5,7 +5,7 @@ browsers with WebGPU. Move the triangle in the default
 [minimal game](../examples/minimal_game/game.c) or orbit a Blender model
 in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
-You can [export changes from Blender during Play](#reload-a-blender-edit-during-play).
+You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
 You can also [preview the saved scene in Blender](#preview-olivia-in-blender)
@@ -188,16 +188,23 @@ cmake --build build/008/editor
 2. In Blender, open `build/008/viewer/marker.blend` or, for PBR,
    `build/008/viewer/reference.blend`. Follow the
    [export instructions](../examples/mesh_viewer/README.md#export-to-a-running-editor)
-   to run [the script](../tools/blender.py), shorten the tab or increase
-   roughness, then choose **File > Export > Export to Olivia**.
+   to run [the script](../tools/blender.py). In the **3D Viewport**, press
+   **N** to open the sidebar. Select [**Olivia**](auto-export.png), check the destination
+   and enable **Auto Export on Save**. Shorten the tab or increase
+   roughness, then press **Ctrl+S**.
 3. Check that the edit appears at the current angle. The terminal shows
    one `.omesh` build and `Asset Play` with the camera pose. Continue
    moving. Press **F5** to restore the front view with the edit.
 
+The option starts off and applies to this file until you load another
+file, reopen it or save under a new path. You can still choose **File >
+Export > Export to Olivia** in **Object Mode**. In Blender's own preview,
+click **Refresh** to see the export.
+
 Keep the compiler environment available. A rejected export or build
 leaves the last working scene visible. Fix the reported error and
-export again. See the [editor contract](specification.md#editor) and
-[reload timings](benchmarks/2026-12-28-reload.md). For a repeatable
+save again. See the [editor contract](specification.md#editor) and
+[save and reload timings](benchmarks/2026-12-28-save.md). For a repeatable
 failure and retry check in a scratch project, run
 [`./tests/reload.ps1`](../tests/reload.ps1) from the same directory in
 Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in Play`.
@@ -368,4 +375,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
 - Follow the [roadmap](roadmap.md) for the delivery sequence and the
   implementation plans for [Task 004](plans/004.md), [Task 005](plans/005.md),
   [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md),
-  [Task 009](plans/009.md) and [Task 010](plans/010.md).
+  [Task 009](plans/009.md), [Task 010](plans/010.md) and [Task 011](plans/011.md).
