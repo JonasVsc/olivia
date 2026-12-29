@@ -16,7 +16,7 @@ input_sample platform_input(void);
 
 typedef struct viewport_input {
     int x, y, press_x, press_y;
-    bool pressed, held, released, toggle, panel;
+    bool pressed, held, released, toggle, panel, browser;
     int hover_x, hover_y;
     bool moved, tab, enter, cancel;
 } viewport_input;

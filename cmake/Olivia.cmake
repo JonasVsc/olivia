@@ -79,6 +79,8 @@ function(olivia_add_mesh name input)
         add_custom_target(olivia_assets)
     endif()
     add_dependencies(olivia_assets olivia_asset_${name})
+    set_property(TARGET olivia_assets APPEND_STRING PROPERTY OLIVIA_CATALOG
+                 "mesh\n${name}\n${binary}\n${source}\n")
 endfunction()
 
 function(olivia_add_ui root)
@@ -383,10 +385,21 @@ function(olivia_add_game)
             file(GENERATE OUTPUT "olivia-$<CONFIG>.txt"
                  CONTENT "$<TARGET_FILE:olivia_module>\n${live}${files}\n")
 
+            # The editor can browse other registered meshes without making
+            # them dependencies of the active game or its reload worker.
+            set(content "${PROJECT_SOURCE_DIR}\n")
+            if(DEFINED game_SCENE)
+                string(APPEND content "scene\n${scene_input}\n")
+            endif()
+            if(TARGET olivia_assets)
+                string(APPEND content "$<TARGET_GENEX_EVAL:olivia_assets,$<TARGET_PROPERTY:olivia_assets,OLIVIA_CATALOG>>")
+            endif()
+            file(GENERATE OUTPUT "content-$<CONFIG>.txt" CONTENT "${content}")
+
             find_package(Threads REQUIRED)
             set(editor "${root}/src/editor")
             add_executable(olivia_editor "${editor}/main.c" "${editor}/session.c" "${editor}/reload.c"
-                           "${editor}/panel.c")
+                           "${editor}/panel.c" "${editor}/browser.c" "${editor}/catalog.c")
             file(GENERATE OUTPUT "editor-$<CONFIG>.txt" CONTENT "$<TARGET_FILE:olivia_editor>\n")
             olivia_c23(olivia_editor)
             if(MINGW)
@@ -404,6 +417,16 @@ function(olivia_add_game)
                 target_include_directories(test_editor PRIVATE "${editor}")
                 target_link_libraries(test_editor PRIVATE olivia_api olivia_scene)
                 add_test(NAME olivia_session COMMAND test_editor)
+                add_executable(test_browser "${root}/tests/browser.c" "${editor}/browser.c")
+                olivia_c23(test_browser)
+                target_include_directories(test_browser PRIVATE "${editor}")
+                target_link_libraries(test_browser PRIVATE olivia_ui)
+                add_test(NAME olivia_browser COMMAND test_browser)
+                add_executable(test_catalog "${root}/tests/catalog.c" "${editor}/catalog.c"
+                               "${root}/src/platform/asset.c")
+                olivia_c23(test_catalog)
+                target_include_directories(test_catalog PRIVATE "${editor}")
+                add_test(NAME olivia_catalog COMMAND test_catalog "content-$<CONFIG>.txt")
                 if(DEFINED game_SCENE)
                     add_executable(test_panel "${root}/tests/panel.c" "${editor}/panel.c")
                     olivia_c23(test_panel)

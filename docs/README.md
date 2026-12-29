@@ -8,6 +8,7 @@ or open an existing one, [start Olivia Launcher](#manage-games-in-olivia-launche
 The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
+Press **F3** in the editor to [browse project assets](#browse-project-assets).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
 The launcher, inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
@@ -105,9 +106,10 @@ ctest --test-dir build/006/editor --output-on-failure --no-tests=error
 .\build\006\editor\olivia_editor.exe build/006/editor
 ```
 
-Expect `38 vertices, 204 indices` on first preparation and four passing
-tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game` and
-`olivia_session`. On Linux, use the same CMake options and launch
+Expect `38 vertices, 204 indices` on first preparation and six passing
+tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game`,
+`olivia_session`, `olivia_catalog` and `olivia_browser`.
+On Linux, use the same CMake options and launch
 `./build/006/editor/olivia` or `./build/006/editor/olivia_editor build/006/editor`.
 
 1. Look for an orange arrow pointing up with a tab on the right. At
@@ -213,6 +215,24 @@ failure and retry check in a scratch project, run
 [`./tests/reload.ps1`](../tests/reload.ps1) from the same directory in
 Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in Play`.
 
+## Browse project assets
+
+1. Start the [mesh viewer in Olivia Editor](#orbit-a-blender-mesh).
+   Press **F3** in **Edit**. Look for `desktop-marker.omesh`,
+   `marker.oscene`, `marker.blend` and `marker.glb`. You can also see the
+   reference art in the same project even when the game uses the marker.
+2. Click a row or use **Tab** and **Enter** to select it. Check the
+   highlighted row and the path below the list. Use **Next** and **Prev**
+   for projects with more than eight assets.
+3. Press **F3** to hide the browser. Reopen it to pick up new files.
+   **F2** switches to the inspector in a project with a configured scene.
+   **F5** hides the panels during **Play** and restores the last panel
+   when you return to **Edit**.
+
+If the browser reports a read error, check access to the project folders
+and reconfigure the editor build to regenerate its
+[catalog](specification.md#content-browser).
+
 ## Edit and save a scene
 
 Use a fresh viewer copy so you can keep the original art and placement
@@ -229,7 +249,7 @@ ctest --test-dir build/009/editor --output-on-failure --no-tests=error
 ./build/009/editor/olivia_editor.exe build/009/editor
 ```
 
-Expect seven passing tests, including `olivia_scene`, `olivia_session`,
+Expect nine passing tests, including `olivia_scene`, `olivia_session`,
 `olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size, the arrow starts
 in the middle of a blue plaque about 234 pixels wide.
 
@@ -280,7 +300,7 @@ ctest --test-dir build/012/editor --output-on-failure --no-tests=error
 ./build/012/editor/olivia_ui_check.exe 960 540 3
 ```
 
-Expect eight passing tests. Look for `clicked=3 action=1`, **Azimuth
+Expect ten passing tests. Look for `clicked=3 action=1`, **Azimuth
 0.00** and **Reset view**. Omit the last argument to dump each control's
 ID, text, bounds, clip, focus and action without clicking. Try 480 × 270
 to check a smaller viewport.
@@ -501,7 +521,8 @@ ctest --test-dir build/my-editor --output-on-failure --no-tests=error
 .\build\my-editor\olivia_editor.exe build/my-editor
 ```
 
-Expect two passing tests, `olivia_game` and `olivia_session`. On Linux,
+Expect four passing tests, `olivia_game`, `olivia_session`,
+`olivia_catalog` and `olivia_browser`. On Linux,
 use the same CMake options with absolute paths to the game and Olivia,
 then run `./build/my-editor/olivia_editor build/my-editor`. From either system
 you can also configure the bundled example with `-S .` and omit
@@ -545,3 +566,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   [Task 013](plans/013.md) covers the desktop project launcher.
   [Task 014](plans/014.md) covers its shared screen and
   [Task 015](plans/015.md) covers desktop integration.
+  [Task 016](plans/016.md) covers the editor's Content Browser.

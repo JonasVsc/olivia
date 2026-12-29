@@ -2,6 +2,7 @@
 #include "reload.h"
 #include "session.h"
 #include "panel.h"
+#include "browser.h"
 #include "../graphics/graphics.h"
 
 #include <stdio.h>
@@ -24,13 +25,17 @@ static size_t samples;
 static void title(const session *s, bool restart, bool dirty) {
     platform_title(restart ? "Olivia Editor - Play - F5 to restart layout" :
                    s->playing ? "Olivia Editor - Play" :
-                   dirty ? "Olivia Editor - Edit - Unsaved - F2 Inspector" :
-                   s->model ? "Olivia Editor - Edit - F2 Inspector" :
-                   s->selected ? "Olivia Editor - Edit - Selected" : "Olivia Editor - Edit");
+                   dirty ? "Olivia Editor - Edit - Unsaved - F2 Inspector - F3 Content Browser" :
+                   s->model ? "Olivia Editor - Edit - F2 Inspector - F3 Content Browser" :
+                   s->selected ? "Olivia Editor - Edit - Selected - F3 Content Browser" :
+                   "Olivia Editor - Edit - F3 Content Browser");
 }
 
 static int run(session *s, module **active, asset_update **asset, double start_s) {
     static panel inspector;
+    static browser content;
+    catalog assets = {0};
+    bool browsing = false, loaded = false;
     static ui_context hud;
     const ui_provider *provider = (*active)->ui;
     if (provider && ui_load(&hud, provider->screen).reason) {
@@ -132,9 +137,29 @@ static int run(session *s, module **active, asset_update **asset, double start_s
         }
         // Apply clicks before composing this frame. Discard any click in
         // the same input batch as a transition into or out of Play.
-        if (s->model && s->playing == mouse.toggle) {
-            overlay = panel_update(&inspector, mouse.toggle ? (viewport_input){.toggle = true} : mouse,
-                                   w, h, s->model, reload_scene_path());
+        viewport_input viewport = mouse;
+        if (s->playing == mouse.toggle) {
+            viewport_input input = mouse.toggle ? (viewport_input){.toggle = true} : mouse;
+            if (input.browser) {
+                browsing = !browsing;
+                inspector.visible = false;
+                (void)ui_route(&inspector.ui, (ui_input){.cancel = true});
+                if (browsing) {
+                    loaded = catalog_load(&assets, "content-" OLIVIA_CONFIG ".txt");
+                }
+            } else if (input.panel && s->model) {
+                browsing = false;
+            }
+            if (browsing || input.browser) {
+                // Also consume clicks batched with F3, including on close.
+                viewport = (viewport_input){.toggle = mouse.toggle};
+            }
+            if (browsing) {
+                overlay = browser_update(&content, loaded ? &assets : NULL, input, w, h,
+                                         input.browser || input.toggle);
+            } else if (s->model && !input.browser) {
+                overlay = panel_update(&inspector, input, w, h, s->model, reload_scene_path());
+            }
         }
         const double now = platform_time_s();
         double elapsed = now - previous;
@@ -143,7 +168,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
             elapsed = 1.0 / 60;
         }
 #endif
-        const float *t = session_frame(s, mouse, keys, elapsed, w, h);
+        const float *t = session_frame(s, viewport, keys, elapsed, w, h);
         if (s->playing && provider) {
             ui_layout(&hud, w, h, 1);
             overlay = ui_read(&hud, provider, s->state);
@@ -200,6 +225,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
         }
     }
     reload_release(pending);
+    catalog_close(&assets);
     return result;
 }
 

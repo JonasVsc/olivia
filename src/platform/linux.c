@@ -18,7 +18,7 @@ static uint32_t width, height;
 static bool mapped, detectable_repeat;
 static bool keys[256];
 static unsigned pressed;
-static KeyCode left, right, up, down, a, d, w, s, escape, f2, f5, tab, enter;
+static KeyCode left, right, up, down, a, d, w, s, escape, f2, f3, f5, tab, enter;
 static viewport_input pointer;
 
 viewport_input platform_viewport(void) {
@@ -27,6 +27,7 @@ viewport_input platform_viewport(void) {
     pointer.released = false;
     pointer.toggle = false;
     pointer.panel = false;
+    pointer.browser = false;
     pointer.moved = pointer.tab = pointer.enter = pointer.cancel = false;
     return sample;
 }
@@ -52,6 +53,7 @@ static void map_keys(void) {
     tab = XKeysymToKeycode(display, XK_Tab);
     enter = XKeysymToKeycode(display, XK_Return);
     f2 = XKeysymToKeycode(display, XK_F2);
+    f3 = XKeysymToKeycode(display, XK_F3);
     escape = XKeysymToKeycode(display, XK_Escape);
 }
 
@@ -160,6 +162,7 @@ bool platform_poll(void) {
                     if (!keys[event.xkey.keycode]) {
                         pointer.toggle |= event.xkey.keycode == f5;
                         pointer.panel |= event.xkey.keycode == f2;
+                        pointer.browser |= event.xkey.keycode == f3;
                         pointer.tab |= event.xkey.keycode == tab;
                         pointer.enter |= event.xkey.keycode == enter;
                     }

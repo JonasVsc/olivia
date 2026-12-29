@@ -603,6 +603,32 @@ not toggle again. Both modes reuse the same window and Vulkan resources.
 The mesh viewer ignores picks on the mesh and shows the initial camera pose in **Edit**.
 **F5** enables the camera in **Play** and restores its initial pose on exit.
 
+### Content Browser
+
+**F3** toggles the [Content Browser](../src/editor/browser.c) in **Edit**
+on Windows and Linux. Each open reads `content-<configuration>.txt`
+from the supplied build directory. The [build](../cmake/Olivia.cmake)
+records the project source directory, the optional project scene and the
+registered mesh names with their GLB inputs and configuration-specific
+outputs. Listing an output does not build it.
+
+The [catalog](../src/editor/catalog.c) merges these paths with files
+under the project source directory. It skips dot-prefixed entries,
+symbolic links, Windows reparse points and directories named `build`,
+`CMakeFiles` or `node_modules` or containing `CMakeCache.txt`.
+The list groups meshes (`.omesh`), scenes (`.oscene`), Blender files
+(`.blend`) and exports (`.glb`) in that order. Each path appears once.
+A missing or unreadable catalog shows an error. A successful scan with
+no assets shows an empty list.
+
+The browser shows eight rows per page. Click or use **Tab** and **Enter**
+to select a row or change pages. Labels can abbreviate paths and use
+the editor's bitmap font. Selection retains the full path. Below
+924 × 530 the panel uses half size. Below 231 × 265 it asks for a
+larger window. The browser consumes pointer input while open. Switching
+between **F3** and the scene inspector preserves unsaved changes.
+**Play** hides the browser. On return the browser starts on page one.
+
 ### Hierarchy and inspector
 
 For projects with `SCENE`, the editor reads the project file once at
@@ -800,7 +826,7 @@ Wasm linking untouched.
 | `BUILD_TESTING=OFF` | No test registration or test-only dependencies. |
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |
-| Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
+| Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing and module and asset swaps, [`olivia_catalog`](../tests/catalog.c) for project discovery and [`olivia_browser`](../tests/browser.c) for browser controls. |
 | Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher` and the private screen library](../cmake/Launcher.cmake). Testing adds [`olivia_launcher`](../tests/launcher.c) and [`olivia_launcher_screen`](../tests/launcher_screen.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 

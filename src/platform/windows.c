@@ -22,6 +22,7 @@ viewport_input platform_viewport(void) {
     pointer.released = false;
     pointer.toggle = false;
     pointer.panel = false;
+    pointer.browser = false;
     pointer.moved = pointer.tab = pointer.enter = pointer.cancel = false;
     return sample;
 }
@@ -82,6 +83,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPAR
                 if (!keys[wparam] && !(lparam & (1L << 30))) {
                     pointer.toggle |= wparam == VK_F5;
                     pointer.panel |= wparam == VK_F2;
+                    pointer.browser |= wparam == VK_F3;
                     pointer.tab |= wparam == VK_TAB;
                     pointer.enter |= wparam == VK_RETURN;
                 }
