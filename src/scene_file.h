@@ -3,7 +3,7 @@
 
 #include "scene.h"
 
-// Borrow the project path or, when packaged, a bare ASCII filename beside
+// Borrow the UTF-8 project path or, when packaged, a bare ASCII filename beside
 // the executable. Report the path and cause on failure and leave out intact.
 [[nodiscard]] bool scene_file_load(scene *out, const char *path, const char *asset, bool packaged);
 

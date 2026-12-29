@@ -2,15 +2,33 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "asset.h"
 
+#include <errno.h>
 #include <string.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
+
+bool asset_utf16(const char *path, wchar_t *out) {
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, out, ASSET_PATH_CAPACITY)) {
+        errno = GetLastError() == ERROR_INSUFFICIENT_BUFFER ? ENAMETOOLONG : EILSEQ;
+        return false;
+    }
+    return true;
+}
 #else
 #include <unistd.h>
 #endif
+
+FILE *asset_read_path(const char *path) {
+#ifdef _WIN32
+    wchar_t wide[ASSET_PATH_CAPACITY];
+    return asset_utf16(path, wide) ? _wfopen(wide, L"rb") : NULL;
+#else
+    return fopen(path, "rb");
+#endif
+}
 
 FILE *asset_open(const char *name, char *label) {
 #ifdef _WIN32

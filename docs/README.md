@@ -3,7 +3,9 @@
 Olivia builds two C23 games for Windows and Linux with Vulkan and for
 browsers with WebGPU. Move the triangle in the default
 [minimal game](../examples/minimal_game/game.c) or orbit a Blender model
-in the [mesh viewer](#orbit-a-blender-mesh). The viewer also has a
+in the [mesh viewer](#orbit-a-blender-mesh). To create your own game
+or open an existing one, [start Olivia Launcher](#manage-games-in-olivia-launcher).
+The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
 To move a mesh and keep its position across sessions,
@@ -382,6 +384,66 @@ It shortens the arrow's tab in a copy and prints two directories
 containing identical executables and different meshes. See the
 [measurements](benchmarks/2026-12-28-assets.md) for build and rendering costs.
 
+## Manage games in Olivia Launcher
+
+Build the launcher once from the Olivia repository root. Keep this checkout
+and the compiler environment available when you run it. Use the
+[Windows tools](#build-and-test-on-windows) in Developer PowerShell.
+
+```powershell
+cmake -S . -B build/013-ninja -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_BUILD_TYPE=Release -DOLIVIA_BUILD_LAUNCHER=ON
+cmake --build build/013-ninja
+ctest --test-dir build/013-ninja --output-on-failure --no-tests=error
+.\build\013-ninja\olivia_launcher.exe
+```
+
+On Linux, add `pkg-config`, GTK 3.24 development files and a running
+`xdg-desktop-portal` with a FileChooser v3 or newer backend to the
+[Linux setup](#build-and-test-on-linux). Use the same CMake and CTest
+commands in a Linux checkout and start `./build/013-ninja/olivia_launcher`.
+The Linux launcher has been cross-compiled only.
+
+Expect two passing tests, `olivia_game` and `olivia_launcher`. To try
+project management, use a local folder where you can create a test game.
+
+1. Click **Choose projects folder…** and select the folder in the system
+   dialog. Canceling keeps the current folder and selection. If the
+   dialog is unavailable, start Windows Explorer or enable the Linux
+   portal and its desktop backend, then try the button again.
+2. Enter `Meu Jogo` in **New project**, check **Destination** and click
+   **Create**. The project list selects the new copy of the minimal game.
+   Choose a shorter name or a different folder if the destination is
+   too long or already exists.
+3. Click **Open**. Watch the build output for `Opened Edit`. Press **F5**
+   in the editor and hold **Right** to move the triangle. Press **F5**
+   again to stop. Close the editor before managing more projects.
+4. Restart Olivia Launcher. Select the game with the mouse or arrow
+   keys, check **Selection** and click **Open** to reuse its build.
+   If a build fails, fix the reported error and click **Retry**.
+
+Only open projects you trust. Opening runs build scripts and native code.
+To open an older game, click **Open existing…** and choose the source
+folder containing `CMakeLists.txt`. For the [mesh viewer](#orbit-a-blender-mesh),
+keep Node.js on your path. Confirm **Trust and open** after checking the
+path. The launcher leaves the source in place. Choose its parent as the
+projects folder to see it in the list. To run the editor directly, follow
+the [command-line instructions](#open-an-independent-game-in-the-editor).
+
+**Delete project…** moves the entire selected folder, including your
+edits, to the system trash. Try it only on a disposable project. Check
+the full path and choose **Move to trash** or the default **Cancel**.
+If the button is unavailable, check that you created or successfully
+opened the game and that its volume supports trash. Restore the folder
+in the desktop trash and return to the launcher to refresh the list.
+
+On Windows, settings live in `%LOCALAPPDATA%\Olivia\Launcher` and builds
+in its `build` subfolder. Linux defaults to `~/.config/olivia` and
+`~/.cache/olivia`. To recover from a stale cache, close all editors and
+launchers. Find the build directory whose `olivia-source` file names your
+project. Move that directory aside and reopen the project.
+See the [launcher contract](specification.md#project-launcher) for directory
+identity, trust and path limits.
+
 ## Open an independent game in the editor
 
 Use a trusted checkout and a separate build directory per project. Run
@@ -438,3 +500,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   [Task 006](plans/006.md), [Task 007](plans/007.md), [Task 008](plans/008.md),
   [Task 009](plans/009.md), [Task 010](plans/010.md) and [Task 011](plans/011.md).
   [Task 012](plans/012.md) covers the shared C23 GUI.
+  [Task 013](plans/013.md) covers the desktop project launcher.

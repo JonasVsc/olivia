@@ -380,7 +380,11 @@ function(olivia_add_game)
             set(editor "${root}/src/editor")
             add_executable(olivia_editor "${editor}/main.c" "${editor}/session.c" "${editor}/reload.c"
                            "${editor}/panel.c")
+            file(GENERATE OUTPUT "editor-$<CONFIG>.txt" CONTENT "$<TARGET_FILE:olivia_editor>\n")
             olivia_c23(olivia_editor)
+            if(MINGW)
+                target_link_options(olivia_editor PRIVATE -municode)
+            endif()
             target_compile_definitions(olivia_editor PRIVATE OLIVIA_CONFIG="$<CONFIG>")
             target_link_libraries(olivia_editor PRIVATE olivia_desktop olivia_mesh_reader olivia_scene olivia_scene_file
                                   Threads::Threads ${CMAKE_DL_LIBS})

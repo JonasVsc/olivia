@@ -12,7 +12,7 @@
 
 bool scene_file_load(scene *out, const char *path, const char *asset, bool packaged) {
     char label[ASSET_PATH_BYTES];
-    FILE *file = packaged ? asset_open(path, label) : fopen(path, "rb");
+    FILE *file = packaged ? asset_open(path, label) : asset_read_path(path);
     if (!file) {
         if (!packaged) {
             perror(path);
@@ -34,7 +34,7 @@ bool scene_file_load(scene *out, const char *path, const char *asset, bool packa
 bool scene_file_save(const scene *s, const char *path) {
     unsigned char bytes[SCENE_MAX_BYTES];
     const size_t length = scene_encode(s, bytes);
-    FILE *old = fopen(path, "rb");
+    FILE *old = asset_read_path(path);
     if (old) {
         unsigned char previous[SCENE_MAX_BYTES + 1];
         const size_t n = fread(previous, 1, sizeof previous, old);
@@ -58,7 +58,16 @@ bool scene_file_save(const scene *s, const char *path) {
         return false;
     }
     // Use an exclusive sibling. Never truncate or remove another writer's file.
+#ifdef _WIN32
+    wchar_t sibling[ASSET_PATH_CAPACITY], destination[ASSET_PATH_CAPACITY];
+    if (!asset_utf16(temporary, sibling) || !asset_utf16(path, destination)) {
+        perror(path);
+        return false;
+    }
+    FILE *file = _wfopen(sibling, L"wbx");
+#else
     FILE *file = fopen(temporary, "wbx");
+#endif
     if (!file) {
         perror(temporary);
         return false;
@@ -66,18 +75,20 @@ bool scene_file_save(const scene *s, const char *path) {
     const size_t written = fwrite(bytes, 1, length, file);
     if (fclose(file) || written != length) {
         fprintf(stderr, "%s: Cannot finish scene\n", temporary);
-        remove(temporary);
-        return false;
-    }
 #ifdef _WIN32
-    if (!MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING)) {
+    } else if (MoveFileExW(sibling, destination, MOVEFILE_REPLACE_EXISTING)) {
+        return true;
+    } else {
         fprintf(stderr, "%s: Cannot replace scene (Windows error %lu)\n", path, GetLastError());
-#else
-    if (rename(temporary, path)) {
-        perror(path);
-#endif
-        remove(temporary);
-        return false;
     }
-    return true;
+    _wremove(sibling);
+#else
+    } else if (!rename(temporary, path)) {
+        return true;
+    } else {
+        perror(path);
+    }
+    remove(temporary);
+#endif
+    return false;
 }

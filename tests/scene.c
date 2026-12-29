@@ -8,6 +8,7 @@
 
 #ifdef _WIN32
 #include <process.h>
+#include <wchar.h>
 #else
 #include <unistd.h>
 #endif
@@ -197,6 +198,21 @@ static void test_save(scene original) {
 #endif
     check(scene_file_save(&edited, path) && matches(path, &edited), "retry and reopen edited scene");
     check(!remove(path), "remove scratch file");
+
+#ifdef _WIN32
+    // Seed the native filename independently of the editor's UTF-8 conversion.
+    wchar_t wide[64];
+    swprintf(wide, 64, L"test-\u00e7 \u5efa-%u.oscene", pid);
+    snprintf(path, sizeof path, "test-\xc3\xa7 \xe5\xbb\xba-%u.oscene", pid);
+    file = _wfopen(wide, L"wbx");
+    check(file != NULL, "create Unicode scene");
+    if (file) {
+        const size_t seeded = fwrite(valid, 1, sizeof valid, file);
+        check(!fclose(file) && seeded == sizeof valid && matches(path, &original) &&
+              scene_file_save(&edited, path) && matches(path, &edited), "edit UTF-8 scene path");
+        check(!_wremove(wide), "remove Unicode scene");
+    }
+#endif
 }
 
 int main(void) {

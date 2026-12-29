@@ -4,8 +4,8 @@ param([switch]$WithUI)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $work = New-Item -ItemType Directory "build/reload-$([guid]::NewGuid())"
-$game = "$work/sample game"
-$tree = "$work/editor build"
+$game = "$work/Ação - sample game"
+$tree = "$work/editor build 建"
 "Scratch project in $work"
 Copy-Item cmake,include,src,tools $work -Recurse
 Copy-Item examples/mesh_viewer $game -Recurse
@@ -71,7 +71,8 @@ function Wait-EditorEvent($prefix) {
     return $line
 }
 
-$info = [Diagnostics.ProcessStartInfo]::new("$tree/olivia_editor.exe")
+$editor = Get-Content "$tree/editor-RelWithDebInfo.txt" -Encoding utf8
+$info = [Diagnostics.ProcessStartInfo]::new($editor)
 $info.ArgumentList.Add($tree)
 $info.UseShellExecute = $false
 $info.CreateNoWindow = $true

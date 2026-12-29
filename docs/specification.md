@@ -445,6 +445,96 @@ and packed glyph data. The [page](../src/platform/ui.js) checks memory
 ranges and count before upload. Test builds also export `ui_bounds(id,
 object)` for a clipped rectangle, or zero for an unknown key.
 
+## Project launcher
+
+The optional [launcher](../src/launcher/launcher.c) manages one local
+projects folder at a time. **Choose projects folder…** and **Open
+existing…** use the [Windows folder dialog](../src/launcher/native_win.c)
+or the [Linux desktop portal](../src/launcher/native_linux.c) with
+`directory=true` and FileChooser version 3 or newer. Canceling retains
+the folder and selection. If the picker fails, the launcher reports
+the error and leaves the controls available for another attempt.
+
+### Discovery and creation
+
+Startup restores the last saved folder. Changing it clears the selection
+and leaves all files in place. Regaining focus while idle refreshes the
+list. A missing or replaced root requires a new choice. Each row is a
+distinct immediate child directory with a regular `CMakeLists.txt` and
+either a valid `olivia.project` or a matching record in the user's settings.
+The marker contains the two bytes `1` and LF. The launcher skips symbolic
+links, Windows reparse points, staging folders and directories containing
+`CMakeCache.txt` or `CMakeFiles`. Listing and selection run no game code
+or build commands. Selection shows the full path.
+
+**Create** takes one directory name. It rejects empty names, navigation
+components, separators, reserved device names and existing destinations.
+The launcher stages the marker and six files from the
+[minimal game](../examples/minimal_game) in a sibling directory.
+These are `CMakeLists.txt`, `game.cmake`, `game.c`, `game.h`, `test_game.c`
+and `wasm.mjs`. Publication renames the complete directory without
+replacement. Failure cleanup targets only the launcher's temporary files.
+
+Use local UTF-8 paths without links, semicolons, double quotes, angle
+brackets, unbalanced square brackets, vertical bars or line breaks.
+Windows uses drive-letter paths
+and wide filesystem calls. Project paths must fit below 260 UTF-16
+code units on Windows or 4096 UTF-8 bytes on Linux, including 32 units
+of headroom for generated paths. The cache directory reserves 17 units
+for a separator and build key plus 96 units for generated files. CMake,
+project inputs and individual toolchains can impose tighter limits.
+Linux requires a filesystem that reports birth times through `statx` and
+supports `renameat2` with `RENAME_NOREPLACE` for creation.
+
+### Trust, settings and builds
+
+Each user has a `root` file containing the chosen absolute path and one
+file per known project, keyed by filesystem identity and containing its
+absolute path. These files contain UTF-8 without a trailing newline.
+Identity includes volume or device, file index or inode and creation
+time. A project becomes known after creation or when its editor reports
+`Opened Edit`. A marker alone grants no trust. Opening an unfamiliar
+source folder requires confirmation before any build script or native
+code runs. Trust applies to the directory and path, including later
+edits to its contents. Opening an external game changes neither the
+chosen root nor the game's source layout.
+
+| Platform | Settings and locks | Build cache |
+| --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\Olivia\Launcher` | `build` under settings |
+| Linux | `$XDG_CONFIG_HOME/olivia`, default `~/.config/olivia` | `$XDG_CACHE_HOME/olivia`, default `~/.cache/olivia` |
+
+The launcher holds an exclusive per-project lock from configuration
+through editor exit. Other launcher instances using those settings cannot
+build or trash that project during the session. Closing a busy launcher
+hides it until the job ends. The build key includes project identity,
+source path, Olivia checkout, generator, compiler and configuration.
+The launcher checks the `olivia-source` and `olivia-profile` records
+before reusing the directory. A mismatch stops the build.
+Each open configures the source in its own cache directory with
+`OLIVIA_ROOT` pointing to the launcher's checkout, `OLIVIA_BUILD_EDITOR=ON`
+and `BUILD_TESTING=OFF`. The launcher inherits the compiler environment,
+builds both `olivia_editor` and `olivia_module`, reads the executable path
+from `editor-<configuration>.txt` and passes the absolute build root as
+its only argument. Failures stop the sequence and display the stage and
+recent diagnostics. **Retry** restarts configuration.
+
+### Trash
+
+**Delete project…** requires a known, selected direct child and a
+supported trash service. The launcher checks the root and child identities
+before confirmation and again before the move. The confirmation shows
+the name and full path and covers all contents. **Cancel** is the default.
+Windows limits recycling to supported fixed volumes, requests
+[`FOFX_RECYCLEONDELETE`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperation-setoperationflags)
+and [vetoes a transfer](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperationprogresssink-predeleteitem)
+without the recycle flag or with a different directory identity.
+Linux uses `g_file_trash`. The launcher never retries a failed move
+as a permanent delete. A successful move clears the selection. The
+launcher refreshes after a move attempt and retains the separate build
+cache. See the [walkthrough](README.md#manage-games-in-olivia-launcher)
+for recovery.
+
 ## Editor
 
 The [editor](../src/editor/main.c) opens the existing module listed in
@@ -656,6 +746,7 @@ Wasm linking untouched.
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
+| Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher`](../cmake/Launcher.cmake) and, when testing, the [`olivia_launcher` test](../tests/launcher.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 
 CTest does not exercise window creation, browser events or GPU drawing.

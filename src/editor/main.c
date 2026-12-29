@@ -7,6 +7,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#include <wchar.h>
+#else
+#include <unistd.h>
+#endif
+
 #ifdef OLIVIA_BENCHMARK
 #include "../../benchmarks/ui_replay.h"
 // Preserve presentation timestamps without file I/O in the measured loop.
@@ -196,11 +203,20 @@ static int run(session *s, module **active, asset_update **asset, double start_s
     return result;
 }
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t **argv) {
+#else
 int main(int argc, char **argv) {
+#endif
     const double start_s = platform_time_s();
     asset_update *asset = NULL;
     scene model;
-    module *active = argc == 2 ? reload_open(argv[1], &asset, &model) : NULL;
+#ifdef _WIN32
+    const bool entered = argc == 2 && !_wchdir(argv[1]);
+#else
+    const bool entered = argc == 2 && !chdir(argv[1]);
+#endif
+    module *active = entered ? reload_open(&asset, &model) : NULL;
     if (!active) {
         fputs("Usage: olivia_editor <built project directory> (matching configuration required)\n", stderr);
         return EXIT_FAILURE;

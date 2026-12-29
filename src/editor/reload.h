@@ -18,11 +18,12 @@ typedef struct asset_update {
     double prepare_ms;
 } asset_update;
 
-// Open one configured build tree for the process lifetime. The main thread
-// owns returned modules. Release each only after its last callback returns.
+// Enter the configured build tree before calling and remain there for
+// the process lifetime. The main thread owns returned modules. Release
+// each only after its last callback returns.
 // On success also return the initial live asset if configured, else null.
 // Fill caller-owned model only if the project has a scene.
-[[nodiscard]] module *reload_open(const char *directory, asset_update **initial_asset, scene *model);
+[[nodiscard]] module *reload_open(asset_update **initial_asset, scene *model);
 // Borrow the project path until shutdown. Null for projects without a scene.
 const char *reload_scene_path(void);
 [[nodiscard]] module *reload_poll(void);

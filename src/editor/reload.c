@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "reload.h"
 #include "../ui/core.h"
+#include "../platform/asset.h"
 #include "../platform/platform.h"
 #include "../scene_file.h"
 
@@ -12,7 +13,6 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <direct.h>
 #define EXTENSION ".dll"
 static HANDLE worker;
 static LONG volatile stopping;
@@ -31,8 +31,9 @@ static module *exchange(module *image) {
 }
 
 static uint64_t modified(const char *path) {
+    wchar_t wide[ASSET_PATH_CAPACITY];
     WIN32_FILE_ATTRIBUTE_DATA data;
-    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &data)) {
+    if (!asset_utf16(path, wide) || !GetFileAttributesExW(wide, GetFileExInfoStandard, &data)) {
         return 0;
     }
     return ((uint64_t)data.ftLastWriteTime.dwHighDateTime << 32) |
@@ -168,7 +169,7 @@ static asset_update *read_binary(void) {
         fprintf(stderr, "%s: Cannot allocate asset update.\n", asset.binary);
         return NULL;
     }
-    FILE *file = fopen(asset.binary, "rb");
+    FILE *file = asset_read_path(asset.binary);
     const char *error = file ? mesh_file_read(file, &update->file) : "Cannot open asset";
     if (file) {
         fclose(file);
@@ -211,8 +212,9 @@ static module *load_copy(void) {
 #else
     const unsigned pid = (unsigned)getpid();
 #endif
-    FILE *source = fopen(library, "rb");
+    FILE *source = asset_read_path(library);
     if (!source) {
+        perror(library);
         free(image);
         return NULL;
     }
@@ -241,7 +243,8 @@ static module *load_copy(void) {
     }
 
 #ifdef _WIN32
-    image->handle = LoadLibraryA(image->path);
+    wchar_t wide[ASSET_PATH_CAPACITY];
+    image->handle = asset_utf16(image->path, wide) ? LoadLibraryW(wide) : NULL;
     olivia_query_fn query = image->handle ?
         (olivia_query_fn)GetProcAddress(image->handle, "olivia_query") : NULL;
 #else
@@ -364,14 +367,7 @@ static void *watch(void *unused) {
 }
 #endif
 
-module *reload_open(const char *directory, asset_update **initial_asset, scene *model) {
-#ifdef _WIN32
-    if (_chdir(directory)) {
-#else
-    if (chdir(directory)) {
-#endif
-        return NULL;
-    }
+module *reload_open(asset_update **initial_asset, scene *model) {
     if (!read_project()) {
         return NULL;
     }
