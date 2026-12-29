@@ -12,7 +12,7 @@ typedef struct ui_rect {
 
 typedef struct ui_input {
     int x, y, press_x, press_y;
-    bool moved, pressed, released, tab, enter, cancel;
+    bool moved, pressed, released, tab, enter, cancel, reverse;
 } ui_input;
 
 typedef struct ui_quad {
@@ -61,6 +61,8 @@ const ui_item *ui_find(const ui_context *ui, uint32_t id, uint32_t object);
 // Lay out before routing input. Divisor 1 gives full size, 2 compact.
 // Returns true if the layout changed. Ignore stale clicks on that frame.
 bool ui_layout(ui_context *ui, uint32_t width, uint32_t height, uint32_t divisor);
+// Focus a visible button after layout. Missing or inert targets leave focus intact.
+bool ui_focus(ui_context *ui, uint32_t id, uint32_t object);
 ui_action ui_route(ui_context *ui, ui_input input);
 // Refresh a fixed-size label or button without invalidating its layout.
 // Failure (missing item, wrong type or oversized text) leaves it intact.

@@ -386,7 +386,8 @@ loader cannot isolate crashes or detect false layout declarations.
 ## Shared GUI
 
 The [C23 core](../src/ui/core.c) prepares screens for the editor, linked
-desktop games and WebAssembly. The editor owns its inspector. In **Play**
+desktop games, WebAssembly and the [launcher screen](#launcher-screen).
+The editor owns its inspector. In **Play**
 it displays the game's screen in a separate context. The optional
 [viewer HUD](../examples/mesh_viewer/hud.c) shows azimuth in degrees.
 **Reset view** clears both angles, pending movement and the fractional
@@ -454,6 +455,51 @@ or the [Linux desktop portal](../src/launcher/native_linux.c) with
 `directory=true` and FileChooser version 3 or newer. Canceling retains
 the folder and selection. If the picker fails, the launcher reports
 the error and leaves the controls available for another attempt.
+
+### Launcher screen
+
+The [windowless screen test](README.md#test-the-olivia-ui-launcher-screen-without-a-window)
+uses the same project controller as the native forms. The Windows and
+Linux executables still use those forms. The [private screen interface](../src/launcher/screen.h)
+accepts ordered events on the UI thread. Its owner supplies font metrics
+and consumes clipped fills and UTF-8 runs synchronously in logical client
+pixels. Painting runs no project actions.
+
+The screen uses one Olivia UI tree for layout, input and drawing. Each
+enabled target is a button. Disabled targets are inert labels and leave
+keyboard focus unchanged when clicked. The
+[controls](../src/ui/controls.c) draw text, selection and caret after
+each item's solid quads. The host redraws on a screen request even when
+the quad generation stays unchanged. The game provider and its 47-byte
+labels retain ABI 1.
+
+- Initial focus goes to the list when a projects folder exists and to
+  **Choose projects folder…** otherwise. **Tab** and **Shift+Tab** cycle
+  through visible enabled targets. Releasing over the pressed control
+  activates it. A resize, refresh or loss of focus cancels capture.
+  The screen ignores pointer and keyboard input until focus returns.
+  Zero width or height suppresses drawing and interaction.
+- **New project** accepts a single line of up to 4,095 UTF-8 bytes.
+  A malformed, multiline, embedded-null or oversized commit leaves the
+  name and selection intact. Click or use the arrows, **Home** and
+  **End** to position the caret. Hold **Shift** to select or use
+  **Ctrl+A**. **Backspace** and **Delete** remove the selection or one
+  Unicode scalar. **Enter** submits the original name when the controller
+  accepts the destination. Filesystem operations use the original paths.
+- The list occupies one focus target. Only visible rows request names.
+  Click a row or use the arrow and page keys to select. **Enter** opens
+  the selection. Repeated activation keys have no effect. Scroll long
+  paths with the wheel, **Left**, **Right**, **Home** or **End**.
+- Scroll the log by line or page, use **Ctrl+Home** or **Ctrl+End** for
+  the first or last page and **Shift** with the wheel for horizontal
+  scrolling. New output follows the end while on the last page. Malformed
+  bytes, including partial characters at the 32 KiB boundary, display
+  as U+FFFD without changing controller output.
+- Synchronous dialogs block reentrant input, refresh, polling and close.
+  While busy, the screen disables project actions and name editing.
+  A close request hides the window. Keep sending 75 ms timer events even
+  when a poll returns no output. Stop the controller after the idle quit
+  request and before destroying the owner.
 
 ### Discovery and creation
 
@@ -746,7 +792,7 @@ Wasm linking untouched.
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing, module validation and state preservation across asset swaps and failures. |
-| Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher`](../cmake/Launcher.cmake) and, when testing, the [`olivia_launcher` test](../tests/launcher.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
+| Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher` and the private screen library](../cmake/Launcher.cmake). Testing adds [`olivia_launcher`](../tests/launcher.c) and [`olivia_launcher_screen`](../tests/launcher_screen.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 
 CTest does not exercise window creation, browser events or GPU drawing.

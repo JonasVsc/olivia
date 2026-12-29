@@ -20,7 +20,7 @@ struct launcher {
 
     // A job owns its source snapshot independently of the visible selection.
     folder source;
-    char build[PATH_BYTES], log[32768];
+    char build[PATH_BYTES], log[LAUNCHER_LOG_BYTES];
     stage step;
     process job;
     intptr_t lock;

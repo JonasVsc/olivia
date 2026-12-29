@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 typedef struct launcher launcher;
+enum { LAUNCHER_LOG_BYTES = 32768 };
 typedef enum { CHOOSE, EXISTING, CREATE, OPEN, TRASH, RETRY, REFRESH } action;
 
 typedef struct launcher_view {

@@ -19,3 +19,4 @@ and where to find the related documentation.
 - [Task 011](011.md) — 2026-12-28 — Update Olivia Editor on save in Blender
 - [Task 012](012.md) — 2026-12-28 — Share a C23 GUI between Olivia Editor and games
 - [Task 013](013.md) — 2026-12-29 — Manage game projects in Olivia Launcher
+- [Task 014](014.md) — 2026-12-29 — Build and test the launcher screen with Olivia UI

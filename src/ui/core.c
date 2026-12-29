@@ -224,6 +224,15 @@ static void change(ui_context *ui, int *field, int next) {
     ui->changed = true;
 }
 
+bool ui_focus(ui_context *ui, uint32_t id, uint32_t object) {
+    const ui_item *item = ui_find(ui, id, object);
+    if (!ui->divisor || !item || !item->node.action || !visible(item)) {
+        return false;
+    }
+    change(ui, &ui->focus, (int)(item - ui->items));
+    return true;
+}
+
 ui_action ui_route(ui_context *ui, ui_input input) {
     if (!ui->count || !ui->divisor || !ui->width || !ui->height) {
         return (ui_action){0};
@@ -235,8 +244,10 @@ ui_action ui_route(ui_context *ui, ui_input input) {
         return (ui_action){0};
     }
     if (input.tab) {
-        for (int step = 1; step <= (int)ui->count; ++step) {
-            const int i = (ui->focus + step) % (int)ui->count;
+        const int count = (int)ui->count;
+        int i = input.reverse && ui->focus < 0 ? 0 : ui->focus;
+        for (int step = 0; step < count; ++step) {
+            i = (i + (input.reverse ? count - 1 : 1)) % count;
             if (ui->items[i].node.action && visible(&ui->items[i])) {
                 change(ui, &ui->focus, i);
                 break;
