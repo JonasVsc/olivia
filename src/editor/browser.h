@@ -12,6 +12,7 @@ typedef struct browser {
     const catalog_item *selected;
     size_t first;
     bool activated;
+    const char *error, *subject;
 } browser;
 
 // Zero-initialize once. Reset on open, catalog replacement and return from
@@ -21,5 +22,8 @@ typedef struct browser {
 // call. Zero extent produces no output.
 const ui_output *browser_update(browser *b, const catalog *list, viewport_input input,
                                 uint32_t width, uint32_t height, bool reset);
+
+// Borrow a subject (a label or hint) and diagnostic until reset or dismissal.
+const ui_output *browser_error(browser *b, const char *subject, const char *message);
 
 #endif

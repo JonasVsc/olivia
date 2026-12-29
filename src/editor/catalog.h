@@ -23,4 +23,7 @@ typedef struct catalog {
 [[nodiscard]] bool catalog_load(catalog *list, const char *manifest);
 void catalog_close(catalog *list);
 
+// Compare two catalog paths using the same rules as discovery.
+bool catalog_same_path(const char *a, const char *b);
+
 #endif

@@ -3,6 +3,7 @@
 #include "session.h"
 #include "panel.h"
 #include "browser.h"
+#include "blender.h"
 #include "../graphics/graphics.h"
 
 #include <stdio.h>
@@ -35,6 +36,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
     static panel inspector;
     static browser content;
     catalog assets = {0};
+    blender_job *jobs = NULL;
     bool browsing = false, loaded = false;
     static ui_context hud;
     const ui_provider *provider = (*active)->ui;
@@ -52,6 +54,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
 #endif
     title(s, false, false);
     while (platform_poll()) {
+        const bool blender_failed = jobs && !blender_poll(&jobs);
         viewport_input mouse = platform_viewport();
         uint32_t w = platform_width(), h = platform_height();
         input_sample keys = platform_input();
@@ -157,6 +160,17 @@ static int run(session *s, module **active, asset_update **asset, double start_s
             if (browsing) {
                 overlay = browser_update(&content, loaded ? &assets : NULL, input, w, h,
                                          input.browser || input.toggle);
+                if (content.activated) {
+                    const char *error = blender_open(&jobs, &assets, content.selected,
+                                                     inspector.dirty ? reload_scene_path() : NULL);
+                    if (error) {
+                        fprintf(stderr, "%s: %s\n", content.selected->path, error);
+                        overlay = browser_error(&content, content.selected->label, error);
+                    }
+                } else if (blender_failed) {
+                    overlay = browser_error(&content, "See terminal for asset path",
+                                            "Blender exited with an error");
+                }
             } else if (s->model && !input.browser) {
                 overlay = panel_update(&inspector, input, w, h, s->model, reload_scene_path());
             }
@@ -226,6 +240,7 @@ static int run(session *s, module **active, asset_update **asset, double start_s
     }
     reload_release(pending);
     catalog_close(&assets);
+    blender_close(jobs);
     return result;
 }
 

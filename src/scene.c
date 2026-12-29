@@ -148,9 +148,11 @@ const char *scene_decode(scene *out, const unsigned char *bytes, size_t length, 
     if (!read_name(s.asset, bytes + 16, sizeof s.asset, true)) {
         return "Invalid asset name";
     }
-    for (size_t i = 0; asset[i] || s.asset[i]; ++i) {
-        if (asset[i] != s.asset[i]) {
-            return "Scene asset does not match the project";
+    if (asset) {
+        for (size_t i = 0; asset[i] || s.asset[i]; ++i) {
+            if (asset[i] != s.asset[i]) {
+                return "Scene asset does not match the project";
+            }
         }
     }
     for (size_t i = 0; i < s.count; ++i) {

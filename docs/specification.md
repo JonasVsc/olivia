@@ -621,13 +621,46 @@ The list groups meshes (`.omesh`), scenes (`.oscene`), Blender files
 A missing or unreadable catalog shows an error. A successful scan with
 no assets shows an empty list.
 
-The browser shows eight rows per page. Click or use **Tab** and **Enter**
-to select a row or change pages. Labels can abbreviate paths and use
+The browser shows eight rows per page. Hover or use **Tab** to inspect a
+path. Click or press **Enter** to open a row in Blender or change pages.
+Labels can abbreviate paths and use
 the editor's bitmap font. Selection retains the full path. Below
 924 × 530 the panel uses half size. Below 231 × 265 it asks for a
 larger window. The browser consumes pointer input while open. Switching
 between **F3** and the scene inspector preserves unsaved changes.
 **Play** hides the browser. On return the browser starts on page one.
+
+### Opening assets in Blender
+
+Each row activation starts one [Blender process](../src/editor/blender.c)
+with automatic script execution disabled and an explicit Olivia script.
+The editor passes paths as individual arguments and continues running.
+Closing the editor leaves Blender open. The environment variable
+`OLIVIA_BLENDER` overrides the executable path cached by CMake under the
+same name. By default CMake searches for `blender` on the path and in
+standard installation locations, including Blender Foundation under
+Program Files on Windows. Blender is optional at build time.
+
+| Row | Editing target |
+| --- | --- |
+| `.blend` | Open the file with the [Olivia exporter](../tools/blender.py). |
+| `.glb` | Import the file into an empty session with the exporter available. |
+| `.omesh` | Resolve the registered GLB input or, for an unregistered mesh, a sibling GLB with the same stem. Open the corresponding `.blend` if available. Otherwise import the GLB. |
+| `.oscene` | Validate the scene and resolve its asset ID to a registered GLB or, when unregistered, `<asset>.glb` beside the scene. Open the saved hierarchy in a new session. Unsaved inspector edits block opening that scene. |
+
+Missing sources, invalid scenes and launch failures produce a diagnostic.
+The browser reports unsuccessful Blender exits while open. No activation
+writes to the compiled mesh or changes the running game's selection.
+
+The [scene tool](../tools/blender_scene.py) maps groups to empties and
+the mesh leaf to the imported mesh. Olivia coordinates (X, Y, Z) map to
+Blender (X, −Z, Y). **Olivia > Save Scene** in **Object Mode** writes the
+original project file. IDs and record order survive renaming and
+reparenting. The [scene limits](#scene-format) apply on import and save.
+Keep the original set of objects, with translation and uniform scale.
+Rotation, parent inverses, constraints and animation are unsupported.
+Loading another file or saving the session as a `.blend` disables the
+scene writer. Reopen the editor to see external placement changes.
 
 ### Hierarchy and inspector
 
@@ -647,12 +680,14 @@ The panel uses full size at 664 × 530 or larger and half size down to
 module replacement and live asset updates.
 
 **Unsaved** indicates a difference from the loaded or last saved scene.
-**Save** [writes and closes](../src/scene_file.c) an exclusive `.tmp`
-sibling before replacing the project file atomically. Identical saves
-preserve the file timestamp. On failure the previous file stays intact,
-**Save failed** appears, and a second press retries the pending edits.
-Use one writer at a time. There is no autosave or merge on external
-edits. Closing discards any pending changes.
+The [inspector](../src/scene_file.c) and Blender each claim an exclusive
+`.tmp` sibling before comparing the project file with the last bytes
+that writer loaded or saved. A mismatch or deletion prevents replacement.
+The inspector shows **File changed** and retains its pending edits.
+On other failures it shows **Save failed** and a second press retries.
+Each writer closes the complete temporary file before atomic replacement.
+Saving a clean inspector preserves the timestamp. There is no autosave
+or merge. Closing the editor discards pending changes.
 
 ### Code replacement
 
@@ -827,6 +862,7 @@ Wasm linking untouched.
 | `SCENE`, `BUILD_TESTING=ON` | Desktop adds [`olivia_scene`](../tests/scene.c) for decoding, composition, editing and save failures. Editor builds also add [`olivia_panel`](../tests/panel.c) for controls, resizing, invalid edits and retry. Web tests receive the project scene path after the mesh path to check placement and the PBR eye. |
 | Desktop viewer, `VIEWER_SCENE=ON` | Adds the explicit `olivia_preview` target outside the default build. It works with the editor and tests disabled. The [foreground Blender test](../tests/preview.ps1) runs separately from CTest. |
 | Desktop, `OLIVIA_BUILD_EDITOR=ON` (default off) | Adds `olivia_module`, `olivia_editor` and, when testing, [`olivia_session`](../tests/editor.c) for editing and module and asset swaps, [`olivia_catalog`](../tests/catalog.c) for project discovery and [`olivia_browser`](../tests/browser.c) for browser controls. |
+| Desktop editor, Blender integration | [`olivia_blender`](../tests/blender.c) uses a stand-in executable under CTest. The [Windows interaction test](../tests/content_window.ps1) and [background Blender tests](../tests/blender_scene.py) run separately. |
 | Repository desktop build, `OLIVIA_BUILD_LAUNCHER=ON` (default off) | Adds [`olivia_launcher` and the private screen library](../cmake/Launcher.cmake). Testing adds [`olivia_launcher`](../tests/launcher.c) and [`olivia_launcher_screen`](../tests/launcher_screen.c) with isolated settings and substitutes for dialogs, trash and subprocesses. Single-configuration builds require `CMAKE_BUILD_TYPE`. |
 | Desktop, `OLIVIA_BENCHMARK=ON` (default off) | [Replay](../benchmarks/benchmark.c) scripted movement, warm up for 60 frames, measure 300 frames, print timings and exit. Skipped frames and early termination fail the run. The editor also records up to one million frame timestamps and prints them on exit. |
 

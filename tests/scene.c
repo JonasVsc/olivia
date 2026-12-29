@@ -72,6 +72,7 @@ static void test_invalid(void) {
     check(scene_decode(&out, bytes, 47, "test") != NULL, "short header");
     check(scene_decode(&out, bytes, sizeof valid - 1, "test") != NULL, "short node");
     check(scene_decode(&out, bytes, sizeof bytes, "test") != NULL, "trailing byte");
+    check(scene_decode(&out, bytes, sizeof valid, "") != NULL, "empty expected name is binding");
     for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
         memcpy(bytes, valid, sizeof valid);
         bytes[cases[i].offset] = cases[i].value;
@@ -80,6 +81,9 @@ static void test_invalid(void) {
             fprintf(stderr, "%s: expected %s, got %s\n", cases[i].name, cases[i].cause,
                     error ? error : "success");
             ++failures;
+        }
+        if (strcmp(cases[i].cause, "match")) {
+            check(scene_decode(&out, bytes, sizeof valid, NULL) != NULL, cases[i].name);
         }
     }
     memcpy(bytes, valid, sizeof valid);
@@ -176,6 +180,10 @@ static void test_save(scene original) {
     }
     const size_t written = fwrite(valid, 1, sizeof valid, file);
     check(!fclose(file) && written == sizeof valid, "seed previous scene");
+    scene discovered;
+    check(scene_file_load(&discovered, path, NULL, false) && !strcmp(discovered.asset, "test") &&
+          discovered.nodes[0].world.position[0] == 0.625f, "discover and validate unbound scene");
+    check(!scene_file_load(&discovered, path, "other", false), "require project asset match");
     scene edited = original;
     check(scene_edit(&edited, 13, 2, edited.nodes[0].local), "prepare edit");
     FILE *block = fopen(temporary, "wbx");
@@ -184,6 +192,8 @@ static void test_save(scene original) {
         fclose(block);
         check(scene_file_save(&original, path), "identical bytes bypass temporary file");
         check(!scene_file_save(&edited, path) && matches(path, &original), "blocked temporary file");
+        check(scene_file_save_checked(&edited, path, valid, sizeof valid) == SCENE_FILE_ERROR &&
+              matches(path, &original), "guarded save honors another writer's temporary file");
         check(!remove(temporary), "other writer's file preserved");
     }
 #ifdef _WIN32
@@ -197,7 +207,31 @@ static void test_save(scene original) {
     }
 #endif
     check(scene_file_save(&edited, path) && matches(path, &edited), "retry and reopen edited scene");
+    scene pending = original;
+    check(scene_edit(&pending, 13, 7, (scene_transform){{2, 3, 4}, 1}), "prepare concurrent edit");
+    check(scene_file_save_checked(&pending, path, valid, sizeof valid) == SCENE_FILE_CHANGED &&
+          matches(path, &edited), "reject stale baseline and preserve external edit");
+    unsigned char saved[SCENE_MAX_BYTES];
+    const size_t size = scene_encode(&edited, saved);
+    check(scene_file_save_checked(&pending, path, saved, size) == SCENE_FILE_OK &&
+          matches(path, &pending), "new baseline permits save after conflict");
+    check(scene_file_save_checked(&original, path, saved, size) == SCENE_FILE_CHANGED &&
+          matches(path, &pending), "reject stale baseline on later save");
     check(!remove(path), "remove scratch file");
+    check(scene_file_save_checked(&edited, path, valid, sizeof valid) == SCENE_FILE_CHANGED,
+          "do not recreate deleted scene");
+    file = fopen(path, "wbx");
+    check(file != NULL, "scene remains absent");
+    if (file) {
+        fclose(file);
+        check(!remove(path), "remove absence probe");
+    }
+    file = fopen(temporary, "wbx");
+    check(file != NULL, "guarded save released temporary sibling");
+    if (file) {
+        fclose(file);
+        check(!remove(temporary), "remove lock probe");
+    }
 
 #ifdef _WIN32
     // Seed the native filename independently of the editor's UTF-8 conversion.
@@ -209,7 +243,8 @@ static void test_save(scene original) {
     if (file) {
         const size_t seeded = fwrite(valid, 1, sizeof valid, file);
         check(!fclose(file) && seeded == sizeof valid && matches(path, &original) &&
-              scene_file_save(&edited, path) && matches(path, &edited), "edit UTF-8 scene path");
+              scene_file_save_checked(&edited, path, valid, sizeof valid) == SCENE_FILE_OK &&
+              matches(path, &edited), "edit UTF-8 scene path");
         check(!_wremove(wide), "remove Unicode scene");
     }
 #endif

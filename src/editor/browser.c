@@ -41,7 +41,7 @@ static void add(screen *s, ui_node n, const char *text) {
 
 static void box(screen *s, int x, int y, int w, int h, uint32_t color) {
     add(s, (ui_node){.kind = UI_LABEL, .x = x, .y = y, .width = w, .height = h,
-                     .background = 0xff000000 | color}, nullptr);
+                     .background = 0xff000000 | color}, NULL);
 }
 
 static void label(screen *s, int x, int y, int w, int h, ui_align align,
@@ -89,6 +89,26 @@ static size_t visible_rows(const browser *b, const catalog *list) {
     return remaining < ROWS ? remaining : ROWS;
 }
 
+static void details(browser *b, const catalog_item *item) {
+    char path[2 * DETAIL_CHARS + 1];
+    abbreviate(path, b->error ? DETAIL_CHARS : 2 * DETAIL_CHARS,
+               b->error ? b->subject : item ? item->label : "");
+    const bool split = b->error || strlen(path) > DETAIL_CHARS;
+    ui_paint_item(&b->ui, DETAIL, 1, b->error ? b->error : split ? path + DETAIL_CHARS : "",
+                  b->error ? 0xff000000 | RED : 0, 0);
+    path[DETAIL_CHARS] = 0;
+    ui_paint_item(&b->ui, DETAIL, 0, split ? path : "", 0, 0);
+    ui_paint_item(&b->ui, DETAIL, 2, split ? "" : item ? path :
+                  "Click or Enter to open in Blender", 0xff000000 | (item ? INK : MUTED), 0);
+}
+
+const ui_output *browser_error(browser *b, const char *subject, const char *message) {
+    b->subject = subject;
+    b->error = message;
+    details(b, b->selected);
+    return ui_draw(&b->ui, NULL);
+}
+
 static void paint_selection(browser *b, const catalog *list) {
     const size_t count = visible_rows(b, list);
     for (uint32_t i = 0; i < count; ++i) {
@@ -101,14 +121,7 @@ static void paint_selection(browser *b, const catalog *list) {
         // Focus and hover override button colors. Keep the selection bar above them.
         ui_paint_item(&b->ui, MARK, i, "", 0, selected ? 0xff000000 | MINT : 0);
     }
-    char path[2 * DETAIL_CHARS + 1];
-    abbreviate(path, 2 * DETAIL_CHARS, b->selected ? b->selected->label : "");
-    const bool split = strlen(path) > DETAIL_CHARS;
-    ui_paint_item(&b->ui, DETAIL, 1, split ? path + DETAIL_CHARS : "", 0, 0);
-    path[DETAIL_CHARS] = 0;
-    ui_paint_item(&b->ui, DETAIL, 0, split ? path : "", 0, 0);
-    ui_paint_item(&b->ui, DETAIL, 2, !b->selected ? "Tab to focus   Enter to select" :
-                  split ? "" : path, 0xff000000 | (b->selected ? INK : MUTED), 0);
+    details(b, b->selected);
 }
 
 static void assets(screen *s, const browser *b, const catalog *list) {
@@ -125,9 +138,9 @@ static void assets(screen *s, const browser *b, const catalog *list) {
         const int y = 102 + 38 * (int)i;
         add(s, (ui_node){.kind = UI_BUTTON, .id = BROWSER_SELECT, .object = i,
                          .action = BROWSER_SELECT, .x = 20, .y = y, .width = 432,
-                         .height = 36, .padding = 96}, nullptr);
+                         .height = 36, .padding = 96}, NULL);
         add(s, (ui_node){.kind = UI_LABEL, .id = MARK, .object = i, .x = 20,
-                         .y = y, .width = 4, .height = 36}, nullptr);
+                         .y = y, .width = 4, .height = 36}, NULL);
         add(s, (ui_node){.kind = UI_LABEL, .x = 32, .y = y + 6, .width = 72,
                          .height = 24, .align = UI_CENTER,
                          .foreground = 0xff000000 | types[kind].ink,
@@ -138,7 +151,7 @@ static void assets(screen *s, const browser *b, const catalog *list) {
     for (uint32_t i = 0; i < 3; ++i) {
         add(s, (ui_node){.kind = UI_LABEL, .id = DETAIL, .object = i, .x = 28,
                          .y = i == 2 ? 428 : 416 + 24 * (int)i, .width = 416,
-                         .height = 24, .align = i == 2 ? UI_CENTER : UI_START}, nullptr);
+                         .height = 24, .align = i == 2 ? UI_CENTER : UI_START}, NULL);
     }
     const size_t page = b->first / ROWS + 1;
     const size_t pages = (list->count - 1) / ROWS + 1;
@@ -190,7 +203,8 @@ const ui_output *browser_update(browser *b, const catalog *list, viewport_input 
                                 uint32_t width, uint32_t height, bool reset) {
     b->activated = false;
     if (reset) {
-        b->selected = nullptr;
+        b->error = NULL;
+        b->selected = NULL;
         b->first = 0;
         (void)ui_route(&b->ui, (ui_input){.cancel = true});
     }
@@ -199,19 +213,30 @@ const ui_output *browser_update(browser *b, const catalog *list, viewport_input 
     if (!rebuild && !small && list && list->count) {
         const ui_action action = ui_route(&b->ui, viewport_ui(input));
         if (action.code == BROWSER_SELECT) {
+            b->error = NULL;
             b->selected = &list->items[b->first + action.object];
             b->activated = true;
             paint_selection(b, list);
         } else if (action.code == BROWSER_PREV || action.code == BROWSER_NEXT) {
             b->first = action.code == BROWSER_PREV ? b->first - ROWS : b->first + ROWS;
             rebuild = true;
+        } else if (input.moved || input.tab || input.cancel) {
+            // Show more of an abbreviated path before a single click opens it.
+            const int index = input.tab ? b->ui.focus : b->ui.hot;
+            const ui_node *row = index >= 0 ? &b->ui.items[index].node : NULL;
+            const catalog_item *preview = row && row->action == BROWSER_SELECT ?
+                                          &list->items[b->first + row->object] : b->selected;
+            if (preview != b->selected || input.tab) {
+                b->error = NULL;
+            }
+            details(b, preview);
         }
     }
     if (rebuild) {
         if (!prepare(b, list, small)) {
-            return nullptr;
+            return NULL;
         }
         ui_layout(&b->ui, width, height, width >= 924 && height >= 530 ? 1 : 2);
     }
-    return ui_draw(&b->ui, nullptr);
+    return ui_draw(&b->ui, NULL);
 }

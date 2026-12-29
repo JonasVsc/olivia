@@ -83,10 +83,19 @@ static void open_and_resize(void) {
     frame(&list, enter);
     check("Enter selects registration", b.activated && b.selected == items &&
           !strcmp(b.selected->source, "/game/art/cube.glb"));
+    browser_error(&b, b.selected->label, "Cannot start Blender");
+    check("report launch error", has_text("Cannot start Blender") && has_text("box.omesh"));
     frame(&list, (viewport_input){.held = true});
     check("activation ends next frame", !b.activated && b.selected == items);
     frame(&list, press(40, 158));
+    check("new activation clears error", !has_text("Cannot start Blender"));
     check("press on type selects scene", b.selected == items + 1 && b.activated && b.ui.capture >= 0);
+    browser_error(&b, "See terminal for asset path", "Blender exited with an error");
+    check("delayed error has no current row label", has_text("See terminal for asset path") &&
+          has_text("Blender exited with an error"));
+    frame(&list, tab);
+    check("Tab previews after an error", !b.error && !b.activated && b.selected == items + 1 &&
+          focused(BROWSER_SELECT, 2));
     frame(&list, (viewport_input){.cancel = true, .enter = true});
     check("cancel clears capture and focus", !b.activated && b.ui.capture < 0 && b.ui.focus < 0);
     check("selection needs no layout", b.ui.layouts == layouts);
@@ -111,7 +120,7 @@ static void open_and_resize(void) {
           !b.activated && b.ui.focus < 0 && b.ui.capture < 0);
     frame(&list, tab);
     check("empty has no controls", b.ui.focus == -1);
-    browser_update(&b, nullptr, press(40, 120), 960, 540, true);
+    browser_update(&b, NULL, press(40, 120), 960, 540, true);
     check("failure distinct from empty", has_text("Cannot read project assets") &&
           !has_text("No assets found") && !b.selected);
     list.count = 1;
@@ -147,6 +156,10 @@ static void repeated_basenames(void) {
     check("abbreviated rows can coincide", first && second && !strcmp(first->text, second->text) &&
           strstr(first->text, "...") && strstr(first->text, "marker.omesh"));
     const uint32_t background = fill(BROWSER_SELECT, 1);
+    browser_error(&b, "See terminal for asset path", "Blender exited with an error");
+    frame(&list, (viewport_input){.moved = true, .hover_x = 150, .hover_y = 158});
+    check("hover reveals folder before activation", !b.selected && !b.activated &&
+          !b.error && has_text(items[17].label + 34));
     frame(&list, press(150, 158));
     const catalog_item *clicked = b.selected;
     check("mouse retains full path", b.activated && clicked == items + 17 &&

@@ -8,7 +8,8 @@ or open an existing one, [start Olivia Launcher](#manage-games-in-olivia-launche
 The viewer also has a
 [textured lighting reference](#compare-pbr-in-the-game-editor-and-browser).
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
-Press **F3** in the editor to [browse project assets](#browse-project-assets).
+Press **F3** in the editor to [browse project assets](#browse-project-assets)
+and [open them in Blender](#open-an-asset-in-blender).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
 The launcher, inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
@@ -106,9 +107,9 @@ ctest --test-dir build/006/editor --output-on-failure --no-tests=error
 .\build\006\editor\olivia_editor.exe build/006/editor
 ```
 
-Expect `38 vertices, 204 indices` on first preparation and six passing
+Expect `38 vertices, 204 indices` on first preparation and seven passing
 tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game`,
-`olivia_session`, `olivia_catalog` and `olivia_browser`.
+`olivia_session`, `olivia_catalog`, `olivia_browser` and `olivia_blender`.
 On Linux, use the same CMake options and launch
 `./build/006/editor/olivia` or `./build/006/editor/olivia_editor build/006/editor`.
 
@@ -221,9 +222,9 @@ Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in
    Press **F3** in **Edit**. Look for `desktop-marker.omesh`,
    `marker.oscene`, `marker.blend` and `marker.glb`. You can also see the
    reference art in the same project even when the game uses the marker.
-2. Click a row or use **Tab** and **Enter** to select it. Check the
-   highlighted row and the path below the list. Use **Next** and **Prev**
-   for projects with more than eight assets.
+2. Hover or press **Tab** to check the path below the list. Use **Next**
+   and **Prev** for projects with more than eight assets. Click once or
+   press **Enter** on a focused row to open it in Blender.
 3. Press **F3** to hide the browser. Reopen it to pick up new files.
    **F2** switches to the inspector in a project with a configured scene.
    **F5** hides the panels during **Play** and restores the last panel
@@ -232,6 +233,41 @@ Developer PowerShell 7. Expect `Passed asset rollback, retry and supersession in
 If the browser reports a read error, check access to the project folders
 and reconfigure the editor build to regenerate its
 [catalog](specification.md#content-browser).
+
+### Open an asset in Blender
+
+Use a trusted project. You can browse without Blender. For editing,
+install Blender 5.3.1 before configuring the editor or set
+`OLIVIA_BLENDER` to the absolute executable path before launching the
+editor or launcher. In PowerShell, for example, run
+
+```powershell
+$env:OLIVIA_BLENDER = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
+```
+
+On Linux, use `export OLIVIA_BLENDER=/usr/bin/blender` if that is your
+installation path. If you see **Cannot start Blender**, check that path
+and restart the editor.
+
+1. Build and open a [viewer copy with a scene](#edit-and-save-a-scene).
+   In **Edit**, press **F3** and click `desktop-marker.omesh`. Blender
+   opens `marker.blend` with the Olivia exporter. Follow the
+   [export steps](#reload-a-blender-edit-during-play) to update the mesh.
+   If the source is missing, Blender imports the GLB. Save that import as a
+   new `.blend` beside the GLB with the same stem before exporting.
+2. Return to the editor. Save any unsaved inspector changes before
+   clicking `marker.oscene`. A separate Blender session opens with
+   **Root**, **Offset** and **Marker**. In **Object Mode**, select
+   **Marker** and press **G**, **X**, **0.1**, **Enter**.
+3. Press **N** in the 3D Viewport. Under **Olivia**, click **Save Scene**
+   to write the placement to the project's `.oscene`. The scene tool
+   saves positions, uniform scales, names and parents. Edit geometry
+   through the mesh row. Blender's **Ctrl+S** saves a separate `.blend`
+   and disables scene saving for that session.
+4. Reopen the project in Olivia Editor. Press **F2** and check that
+   **Marker** has local X of 0.10 m. If the inspector reports
+   **File changed**, note your pending values before closing, reopen
+   the project and reapply the edits you want to keep.
 
 ## Edit and save a scene
 
@@ -249,7 +285,7 @@ ctest --test-dir build/009/editor --output-on-failure --no-tests=error
 ./build/009/editor/olivia_editor.exe build/009/editor
 ```
 
-Expect nine passing tests, including `olivia_scene`, `olivia_session`,
+Expect ten passing tests, including `olivia_scene`, `olivia_session`,
 `olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size, the arrow starts
 in the middle of a blue plaque about 234 pixels wide.
 
@@ -300,7 +336,7 @@ ctest --test-dir build/012/editor --output-on-failure --no-tests=error
 ./build/012/editor/olivia_ui_check.exe 960 540 3
 ```
 
-Expect ten passing tests. Look for `clicked=3 action=1`, **Azimuth
+Expect eleven passing tests. Look for `clicked=3 action=1`, **Azimuth
 0.00** and **Reset view**. Omit the last argument to dump each control's
 ID, text, bounds, clip, focus and action without clicking. Try 480 × 270
 to check a smaller viewport.
@@ -521,8 +557,8 @@ ctest --test-dir build/my-editor --output-on-failure --no-tests=error
 .\build\my-editor\olivia_editor.exe build/my-editor
 ```
 
-Expect four passing tests, `olivia_game`, `olivia_session`,
-`olivia_catalog` and `olivia_browser`. On Linux,
+Expect five passing tests, `olivia_game`, `olivia_session`,
+`olivia_catalog`, `olivia_browser` and `olivia_blender`. On Linux,
 use the same CMake options with absolute paths to the game and Olivia,
 then run `./build/my-editor/olivia_editor build/my-editor`. From either system
 you can also configure the bundled example with `-S .` and omit
@@ -567,3 +603,4 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   [Task 014](plans/014.md) covers its shared screen and
   [Task 015](plans/015.md) covers desktop integration.
   [Task 016](plans/016.md) covers the editor's Content Browser.
+  [Task 017](plans/017.md) covers opening assets in Blender.

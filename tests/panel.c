@@ -18,13 +18,19 @@ static void check(const char *name, double got, double expected) {
 }
 
 // Exercise the editor's save and retry policy independently of the OS.
-bool scene_file_save(const scene *s, const char *path) {
+scene_file_result scene_file_save_checked(const scene *s, const char *path,
+                                          const unsigned char *previous, size_t size) {
     ++saves;
     check("project path", strcmp(path, "my project/marker.oscene"), 0);
-    if (writable) {
-        saved = *s;
+    if (!writable) {
+        return SCENE_FILE_ERROR;
     }
-    return writable;
+    unsigned char bytes[SCENE_MAX_BYTES];
+    if (scene_encode(&saved, bytes) != size || memcmp(bytes, previous, size)) {
+        return SCENE_FILE_CHANGED;
+    }
+    saved = *s;
+    return SCENE_FILE_OK;
 }
 
 static const ui_output *update(scene *s, viewport_input input, unsigned w, unsigned h) {
@@ -63,6 +69,7 @@ static void edit_scene(void) {
             {25, 13, "Marker", {{0}, 1}, {{0}, 1}},
         },
     };
+    saved = s;
     const viewport_input toggle = {.panel = true};
     check("initially hidden", update(&s, press(299, 281), 960, 540) == NULL, true);
     check("show", update(&s, toggle, 960, 540) != NULL, true);
@@ -108,6 +115,19 @@ static void edit_scene(void) {
     check("hidden input ignored", saved.nodes[1].local.scale, 0.50);
     click(&s, 260, 498);
     check("skip clean save", saves, 2);
+    const scene baseline = saved;
+    saved.nodes[1].local.scale = 0.75f;
+    click(&s, 299, 281);
+    click(&s, 260, 498);
+    check("file changed", ui.error && !strcmp(ui.error, "File changed") && ui.dirty, true);
+    check("pending edit preserved", s.nodes[1].local.position[0], 0.25);
+    check("external edit preserved", saved.nodes[1].local.scale, 0.75);
+    click(&s, 260, 498);
+    check("retry still blocked", ui.dirty && ui.error, true);
+    saved = baseline;
+    click(&s, 260, 498);
+    check("retry on restored baseline", !ui.dirty && !ui.error, true);
+    check("latest save preserved pending edit", saved.nodes[1].local.position[0], 0.25);
     update(&s, press(149, 140), 160, 240);
     check("no partial controls", ui_find(&ui.ui, PANEL_SAVE, 0) == NULL, true);
     update(&s, press(131, 383), 480, 270);

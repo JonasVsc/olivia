@@ -12,6 +12,7 @@ typedef struct panel {
     bool visible, dirty, choosing;
     const char *error;
     unsigned char saved[SCENE_MAX_BYTES];
+    size_t saved_size;
     ui_context ui;
 } panel;
 

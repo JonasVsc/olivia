@@ -22,3 +22,4 @@ and where to find the related documentation.
 - [Task 014](014.md) — 2026-12-29 — Build and test the launcher screen with Olivia UI
 - [Task 015](015.md) — 2026-12-29 — Use Olivia UI in the Windows and Linux launchers
 - [Task 016](016.md) — 2026-12-29 — Browse project assets in Olivia Editor
+- [Task 017](017.md) — 2026-12-29 — Edit project assets in Blender

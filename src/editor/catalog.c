@@ -34,6 +34,10 @@ static int path_compare(const char *a, const char *b) {
 #define extension_compare strcasecmp
 #endif
 
+bool catalog_same_path(const char *a, const char *b) {
+    return path_compare(a, b) == 0;
+}
+
 void catalog_close(catalog *list) {
     for (size_t i = 0; i < list->count; ++i) {
         free((void *)list->items[i].path);
@@ -280,7 +284,7 @@ bool catalog_load(catalog *list, const char *manifest) {
         size_t count = 1;
         for (size_t i = 1; i < list->count; ++i) {
             catalog_item item = list->items[i];
-            if (!path_compare(list->items[count - 1].path, item.path)) {
+            if (catalog_same_path(list->items[count - 1].path, item.path)) {
                 free((void *)item.path);
             } else {
                 list->items[count++] = item;

@@ -215,10 +215,13 @@ static void press(panel *p, scene *s, const char *path, ui_action action) {
     } else if (action.code == PANEL_PARENT) {
         p->choosing = !choosing;
     } else if (action.code == PANEL_SAVE) {
-        if (p->dirty && !scene_file_save(s, path)) {
-            p->error = "Save failed";
-        } else {
-            (void)scene_encode(s, p->saved);
+        if (p->dirty) {
+            const scene_file_result result = scene_file_save_checked(s, path, p->saved, p->saved_size);
+            if (result != SCENE_FILE_OK) {
+                p->error = result == SCENE_FILE_CHANGED ? "File changed" : "Save failed";
+                return;
+            }
+            p->saved_size = scene_encode(s, p->saved);
             p->dirty = false;
         }
     } else {
@@ -236,7 +239,7 @@ static void press(panel *p, scene *s, const char *path, ui_action action) {
         } else {
             unsigned char bytes[SCENE_MAX_BYTES];
             const size_t size = scene_encode(s, bytes);
-            p->dirty = memcmp(bytes, p->saved, size) != 0;
+            p->dirty = size != p->saved_size || memcmp(bytes, p->saved, size) != 0;
         }
     }
 }
@@ -252,7 +255,7 @@ const ui_output *panel_update(panel *p, viewport_input input, uint32_t width,
     }
     if (!p->selected) {
         p->selected = model->mesh;
-        (void)scene_encode(model, p->saved);
+        p->saved_size = scene_encode(model, p->saved);
     }
     const bool small = width < 167 || height < 265;
     const int divisor = width >= 664 && height >= 530 ? 1 : 2;

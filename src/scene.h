@@ -27,7 +27,8 @@ typedef struct scene {
     scene_node nodes[SCENE_MAX_NODES];
 } scene;
 
-// Borrow disjoint buffers and the expected asset name for this call.
+// Borrow disjoint buffers and the expected asset name for this call. Pass
+// null during discovery to accept any valid asset name and return it in out.
 // Return a static error on failure, leaving out unchanged, or null on success.
 [[nodiscard]] const char *scene_decode(scene *out, const unsigned char *bytes,
                                        size_t length, const char *asset);
