@@ -107,9 +107,9 @@ ctest --test-dir build/006/editor --output-on-failure --no-tests=error
 .\build\006\editor\olivia_editor.exe build/006/editor
 ```
 
-Expect `38 vertices, 204 indices` on first preparation and seven passing
+Expect `38 vertices, 204 indices` on first preparation and eight passing
 tests, `olivia_mesh_compiler`, `olivia_mesh_file`, `olivia_game`,
-`olivia_session`, `olivia_catalog`, `olivia_browser` and `olivia_blender`.
+`olivia_session`, `olivia_dock`, `olivia_catalog`, `olivia_browser` and `olivia_blender`.
 On Linux, use the same CMake options and launch
 `./build/006/editor/olivia` or `./build/006/editor/olivia_editor build/006/editor`.
 
@@ -154,7 +154,7 @@ ctest --test-dir build/007/web --output-on-failure --no-tests=error
 node tools/serve.mjs build/007/web
 ```
 
-Expect 6,433 vertices, 35,718 indices and the same four desktop and
+Expect 6,433 vertices, 35,718 indices and the same eight desktop and
 two web tests as the marker. Close each window to launch the next
 program. Open the [browser viewer](http://127.0.0.1:8153/) and stop the
 server with **Ctrl+C** when done.
@@ -285,7 +285,7 @@ ctest --test-dir build/009/editor --output-on-failure --no-tests=error
 ./build/009/editor/olivia_editor.exe build/009/editor
 ```
 
-Expect ten passing tests, including `olivia_scene`, `olivia_session`,
+Expect eleven passing tests, including `olivia_scene`, `olivia_session`,
 `olivia_ui` and `olivia_panel`. At the initial 960 × 540 window size, the arrow starts
 in the middle of a blue plaque about 234 pixels wide.
 
@@ -336,7 +336,7 @@ ctest --test-dir build/012/editor --output-on-failure --no-tests=error
 ./build/012/editor/olivia_ui_check.exe 960 540 3
 ```
 
-Expect eleven passing tests. Look for `clicked=3 action=1`, **Azimuth
+Expect twelve passing tests. Look for `clicked=3 action=1`, **Azimuth
 0.00** and **Reset view**. Omit the last argument to dump each control's
 ID, text, bounds, clip, focus and action without clicking. Try 480 × 270
 to check a smaller viewport.
@@ -557,7 +557,7 @@ ctest --test-dir build/my-editor --output-on-failure --no-tests=error
 .\build\my-editor\olivia_editor.exe build/my-editor
 ```
 
-Expect five passing tests, `olivia_game`, `olivia_session`,
+Expect six passing tests, `olivia_game`, `olivia_session`, `olivia_dock`,
 `olivia_catalog`, `olivia_browser` and `olivia_blender`. On Linux,
 use the same CMake options with absolute paths to the game and Olivia,
 then run `./build/my-editor/olivia_editor build/my-editor`. From either system
@@ -604,3 +604,7 @@ and [measurements](benchmarks/2026-12-28-editor.md).
   [Task 015](plans/015.md) covers desktop integration.
   [Task 016](plans/016.md) covers the editor's Content Browser.
   [Task 017](plans/017.md) covers opening assets in Blender.
+  [Task 018](plans/018.md) covers the editor docking model. Run
+  `ctest --test-dir build/my-editor -R '^olivia_dock$' --output-on-failure --no-tests=error`
+  after the [editor build](#open-an-independent-game-in-the-editor)
+  to check panel movement and resizing without a window.

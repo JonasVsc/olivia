@@ -23,3 +23,4 @@ and where to find the related documentation.
 - [Task 015](015.md) — 2026-12-29 — Use Olivia UI in the Windows and Linux launchers
 - [Task 016](016.md) — 2026-12-29 — Browse project assets in Olivia Editor
 - [Task 017](017.md) — 2026-12-29 — Edit project assets in Blender
+- [Task 018](018.md) — 2026-12-29 — Dock and resize editor panels without a window
