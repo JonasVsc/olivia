@@ -77,3 +77,11 @@ sections in the same change when behavior, interfaces, or build and test
 settings change.
 After verification and any required review, record the completed outcome
 once in the [task log](docs/tasks/README.md).
+
+## Commit and push reviewed work
+
+After reviewing a plan or implementation and resolving any findings,
+always commit the completed work and push it to the current branch's
+upstream. This includes planning-only tasks. Follow the
+[commit guide](context/commits/index.md), stage only the files in scope
+and verify that the remote branch contains the new commits.
