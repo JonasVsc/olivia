@@ -133,6 +133,10 @@ static uint32_t target(const launcher_screen *s, int index) {
     return index >= 0 ? s->ui.items[index].node.action : 0;
 }
 
+bool launcher_screen_accepts_text(const launcher_screen *s) {
+    return !s->dispatching && !s->closing && !s->blurred && target(s, s->ui.focus) == SCREEN_NAME;
+}
+
 static void focus(launcher_screen *s, const launcher_view *v) {
     if (s->blurred || !s->ui.width || !s->ui.height) {
         return;

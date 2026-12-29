@@ -36,13 +36,13 @@ else()
     target_link_libraries(olivia_launcher PRIVATE PkgConfig::gtk)
 endif()
 olivia_c23(olivia_launcher)
-target_link_libraries(olivia_launcher PRIVATE olivia_projects)
 
 olivia_add_ui("${OLIVIA_ROOT}")
 add_library(olivia_launcher_screen STATIC
     "${launcher_dir}/screen.c" "${OLIVIA_ROOT}/src/ui/controls.c" "${OLIVIA_ROOT}/src/ui/text.c")
 olivia_c23(olivia_launcher_screen)
 target_link_libraries(olivia_launcher_screen PUBLIC olivia_ui olivia_projects)
+target_link_libraries(olivia_launcher PRIVATE olivia_launcher_screen)
 
 if(BUILD_TESTING)
     add_executable(test_launcher tests/launcher.c tests/launcher_fixture.c)

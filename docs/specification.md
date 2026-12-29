@@ -458,12 +458,16 @@ the error and leaves the controls available for another attempt.
 
 ### Launcher screen
 
-The [windowless screen test](README.md#test-the-olivia-ui-launcher-screen-without-a-window)
-uses the same project controller as the native forms. The Windows and
-Linux executables still use those forms. The [private screen interface](../src/launcher/screen.h)
-accepts ordered events on the UI thread. Its owner supplies font metrics
-and consumes clipped fills and UTF-8 runs synchronously in logical client
-pixels. Painting runs no project actions.
+Both desktop executables and the [windowless test](README.md#test-the-olivia-ui-launcher-screen-without-a-window)
+use the same [C23 screen](../src/launcher/screen.c) and project controller.
+The [Win32 host](../src/launcher/ui_win.c) draws directly in the client
+area with GDI. The [GTK 3 host](../src/launcher/ui_linux.c) uses one
+focusable drawing area with Cairo and Pango. Each host sends ordered
+events through the [private screen interface](../src/launcher/screen.h)
+on the UI thread. The host measures and draws with the same font, sends
+the client size on resize, scale or font changes and consumes clipped
+fills and UTF-8 runs synchronously in logical client pixels. Painting
+runs no project actions.
 
 The screen uses one Olivia UI tree for layout, input and drawing. Each
 enabled target is a button. Disabled targets are inert labels and leave
@@ -480,6 +484,11 @@ labels retain ABI 1.
   The screen ignores pointer and keyboard input until focus returns.
   Zero width or height suppresses drawing and interaction.
 - **New project** accepts a single line of up to 4,095 UTF-8 bytes.
+  Windows joins UTF-16 surrogate pairs before conversion. GTK forwards
+  text committed by its input method. **Ctrl+V** and **Shift+Insert**
+  request clipboard text only when the name field has focus and accepts
+  edits. GTK delivers the paste before later keys and clicks. Losing
+  focus or changing the layout cancels outstanding clipboard input.
   A malformed, multiline, embedded-null or oversized commit leaves the
   name and selection intact. Click or use the arrows, **Home** and
   **End** to position the caret. Hold **Shift** to select or use

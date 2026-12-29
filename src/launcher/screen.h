@@ -4,6 +4,13 @@
 #include "launcher.h"
 #include "../ui/controls.h"
 
+// Both hosts use logical client pixels and line deltas.
+enum {
+    SCREEN_WIDTH = 840, SCREEN_HEIGHT = 610,
+    SCREEN_MIN_WIDTH = 460, SCREEN_MIN_HEIGHT = 530,
+    SCREEN_WHEEL_LINES = 3, SCREEN_TIMER_MS = 75,
+};
+
 enum {
     SCREEN_FOLDER = 1, SCREEN_CHOOSE, SCREEN_EXISTING, SCREEN_LIST, SCREEN_SELECTION,
     SCREEN_OPEN, SCREEN_TRASH, SCREEN_NAME, SCREEN_CREATE, SCREEN_DESTINATION,
@@ -45,6 +52,8 @@ typedef struct launcher_screen {
 // font context through quit. Stop the controller only after an idle quit.
 // Supply the initial size and any size or font change with SCREEN_RESIZE.
 [[nodiscard]] bool launcher_screen_init(launcher_screen *s, launcher *app, ui_metrics font);
+// Query before requesting clipboard text. Only the focused edit accepts it.
+bool launcher_screen_accepts_text(const launcher_screen *s);
 // Send events in order. Use logical client pixels, wheel lines positive
 // right/down, borrowed committed UTF-8 bytes and a 75 ms timer. On hide,
 // keep the owner alive and keep sending timers until quit.

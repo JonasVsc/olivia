@@ -1,55 +1,42 @@
-#include "launcher.h"
+#include "screen.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <windowsx.h>
 #include <commctrl.h>
 #include <objbase.h>
 #include <stdlib.h>
+#include <wchar.h>
 
 #ifdef _MSC_VER
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #endif
 
-enum {
-    FOLDER_LABEL = 10, FOLDER, PROJECTS, LIST, SELECTION, SELECTED_PATH,
-    NEW_PROJECT, NAME_FIELD, DESTINATION, PREVIEW, STATUS, LOG, BUTTON
-};
-
 typedef struct {
     HWND window;
+    HDC canvas;
+    HBITMAP bitmap;
+    SIZE size;
     HFONT font;
-    launcher *app;
-    int dpi;
-    bool modal, closing;
+    launcher_screen screen;
+    int dpi, height, wheel_x, wheel_y;
+    wchar_t high;
+    bool pressed, pending_size;
 } ui;
 
-// Display strings only. In particular, never round-trip a filename through
-// a control. Compiler diagnostics can contain bytes outside UTF-8.
-static wchar_t *display(const char *text, bool lines) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
-    wchar_t *wide = n ? calloc((size_t)n, 2 * sizeof *wide) : NULL;
-    if (!wide || !MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, n)) {
+static wchar_t *display(const char *text) {
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, NULL, 0);
+    wchar_t *wide = n ? calloc((size_t)n, sizeof *wide) : NULL;
+    if (wide && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide, n)) {
         free(wide);
         return NULL;
-    }
-    if (lines) {
-        size_t end = (size_t)n;
-        for (int i = 0; i < n; ++i) {
-            end += wide[i] == L'\n' && (!i || wide[i - 1] != L'\r');
-        }
-        for (int i = n - 1; i >= 0; --i) {
-            wide[--end] = wide[i];
-            if (wide[i] == L'\n' && (!i || wide[i - 1] != L'\r')) {
-                wide[--end] = L'\r';
-            }
-        }
     }
     return wide;
 }
 
 bool ui_confirm(void *owner, const char *title, const char *message, bool danger) {
-    wchar_t *heading = display(title, false);
-    wchar_t *body = display(message, false);
+    wchar_t *heading = display(title);
+    wchar_t *body = display(message);
     TASKDIALOG_BUTTON accept = {IDYES, danger ? L"Move to trash" : L"Trust and open"};
     TASKDIALOGCONFIG dialog = {
         .cbSize = sizeof dialog, .hwndParent = owner,
@@ -67,228 +54,329 @@ bool ui_confirm(void *owner, const char *title, const char *message, bool danger
     return result;
 }
 
-static HWND item(ui *u, int id) {
-    return GetDlgItem(u->window, id);
-}
-
-static void set_text(ui *u, int id, const char *text) {
-    wchar_t *wide = display(text, id == LOG || id == STATUS);
-    SetWindowTextW(item(u, id), wide ? wide : L"");
-    free(wide);
-}
-
-static int pixels(ui *u, int logical) {
-    return MulDiv(logical, u->dpi, 96);
-}
-
-static void place(ui *u, int id, int x, int y, int w, int h) {
-    MoveWindow(item(u, id), pixels(u, x), pixels(u, y), pixels(u, w), pixels(u, h), TRUE);
-}
-
-static void layout(ui *u) {
-    RECT area;
-    GetClientRect(u->window, &area);
-    int right = MulDiv(area.right, 96, u->dpi) - 16;
-    int bottom = MulDiv(area.bottom, 96, u->dpi) - 16;
-    int below = bottom - 184 - bottom / 5;
-
-    place(u, FOLDER_LABEL, 16, 22, 100, 24);
-    place(u, FOLDER, 122, 18, right - 330, 25);
-    place(u, BUTTON + CHOOSE, right - 200, 15, 200, 30);
-    place(u, PROJECTS, 16, 65, 120, 24);
-    place(u, BUTTON + EXISTING, right - 142, 56, 142, 30);
-    place(u, LIST, 16, 94, right - 16, below - 104);
-    place(u, SELECTION, 16, below + 5, 100, 24);
-    place(u, SELECTED_PATH, 122, below + 2, right - 376, 25);
-    place(u, BUTTON + TRASH, right - 246, below, 142, 30);
-    place(u, BUTTON + OPEN, right - 96, below, 96, 30);
-    place(u, NEW_PROJECT, 16, below + 56, 100, 24);
-    place(u, NAME_FIELD, 122, below + 52, right - 226, 25);
-    place(u, BUTTON + CREATE, right - 96, below + 50, 96, 30);
-    place(u, DESTINATION, 16, below + 91, 100, 24);
-    place(u, PREVIEW, 122, below + 87, right - 122, 25);
-    place(u, STATUS, 16, below + 130, right - 120, 44);
-    place(u, BUTTON + RETRY, right - 96, below + 130, 96, 30);
-    place(u, LOG, 16, below + 180, right - 16, bottom - below - 180);
-}
-
-static bool controls(ui *u) {
-    static const struct {
-        int id;
-        const wchar_t *kind, *text;
-        DWORD style;
-    } fields[] = {
-        {FOLDER_LABEL, L"STATIC", L"Projects folder", 0},
-        {FOLDER, L"EDIT", L"", ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP},
-        {BUTTON + CHOOSE, L"BUTTON", L"Choose projects &folder…", WS_TABSTOP},
-        {PROJECTS, L"STATIC", L"&Projects", 0},
-        {LIST, L"LISTBOX", L"", WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT},
-        {BUTTON + EXISTING, L"BUTTON", L"Open &existing…", WS_TABSTOP},
-        {SELECTION, L"STATIC", L"Selection", 0},
-        {SELECTED_PATH, L"EDIT", L"", ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP},
-        {BUTTON + OPEN, L"BUTTON", L"&Open", WS_TABSTOP},
-        {BUTTON + TRASH, L"BUTTON", L"&Delete project…", WS_TABSTOP},
-        {NEW_PROJECT, L"STATIC", L"&New project", 0},
-        {NAME_FIELD, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP},
-        {BUTTON + CREATE, L"BUTTON", L"&Create", WS_TABSTOP},
-        {DESTINATION, L"STATIC", L"Destination", 0},
-        {PREVIEW, L"EDIT", L"", ES_AUTOHSCROLL | ES_READONLY | WS_TABSTOP},
-        {STATUS, L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_TABSTOP | WS_VSCROLL},
-        {BUTTON + RETRY, L"BUTTON", L"&Retry", WS_TABSTOP},
-        {LOG, L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL},
-    };
+static bool set_font(ui *u) {
     NONCLIENTMETRICSW metrics = {.cbSize = sizeof metrics};
-    if (!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0) ||
-        !(u->font = CreateFontIndirectW(&metrics.lfMessageFont))) {
+    if (!SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, u->dpi)) {
         return false;
     }
-    for (size_t i = 0; i < ARRAYSIZE(fields); ++i) {
-        int id = fields[i].id;
-        bool edge = id == NAME_FIELD || id == LOG || id == LIST;
-        HWND child = CreateWindowExW(edge ? WS_EX_CLIENTEDGE : 0, fields[i].kind, fields[i].text,
-            WS_CHILD | WS_VISIBLE | fields[i].style, 0, 0, 0, 0, u->window,
-            (HMENU)(INT_PTR)id, GetModuleHandleW(NULL), NULL);
-        if (!child) {
-            return false;
+    HFONT font = CreateFontIndirectW(&metrics.lfMessageFont);
+    HGDIOBJ previous = font ? SelectObject(u->canvas, font) : NULL;
+    TEXTMETRICW line;
+    if (!previous || !GetTextMetricsW(u->canvas, &line)) {
+        if (previous) {
+            SelectObject(u->canvas, previous);
         }
-        SendMessageW(child, WM_SETFONT, (WPARAM)u->font, FALSE);
+        DeleteObject(font);
+        return false;
     }
-    SendMessageW(item(u, NAME_FIELD), EM_SETLIMITTEXT, PATH_BYTES - 1, 0);
-    layout(u);
+    DeleteObject(u->font);
+    u->font = font;
+    u->height = MulDiv(line.tmHeight, 96, u->dpi);
     return true;
 }
 
-static void projects(ui *u, const launcher_view *v) {
-    HWND list = item(u, LIST);
-    SendMessageW(list, LB_RESETCONTENT, 0, 0);
-    HDC dc = GetDC(list);
-    HGDIOBJ old = SelectObject(dc, u->font);
-    LONG width = 0;
-    for (size_t i = 0; i < v->count; ++i) {
-        wchar_t *name = display(launcher_name(u->app, i), false);
-        if (!name || SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)name) < 0) {
-            // Never present a later row under the index of a missing one.
-            free(name);
+static int pixels(const ui *u, int logical) {
+    return MulDiv(logical, u->dpi, 96);
+}
+
+// Invert the rounded left edge of each logical pixel, including at 125% DPI.
+static int coordinate(const ui *u, int pixel) {
+    return pixel < 0 ? -1 : (pixel * 96 + 47) / u->dpi;
+}
+
+static RECT bounds(const ui *u, ui_rect r) {
+    return (RECT){pixels(u, r.x), pixels(u, r.y),
+                  pixels(u, r.x + r.width), pixels(u, r.y + r.height)};
+}
+
+static COLORREF rgb(uint32_t color) {
+    return RGB(color >> 16, color >> 8, color);
+}
+
+static void fill(void *context, ui_rect area, uint32_t color) {
+    ui *u = context;
+    RECT rect = bounds(u, area);
+    SetDCBrushColor(u->canvas, rgb(color));
+    FillRect(u->canvas, &rect, GetStockObject(DC_BRUSH));
+}
+
+// ExtTextOutW accepts at most 8192 units. Measure and draw long diagnostics
+// in identical chunks, always ending at a UTF-8 scalar boundary.
+static int run(HDC dc, const char *text, size_t length, int x, int y, const RECT *clip) {
+    int width = 0;
+    while (length) {
+        wchar_t wide[4096];
+        size_t n = min(length, ARRAYSIZE(wide));
+        while (n && n < length && (text[n] & 0xc0) == 0x80) {
+            --n;
+        }
+        int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)n,
+                                        wide, ARRAYSIZE(wide));
+        SIZE size;
+        if (!count || !GetTextExtentPoint32W(dc, wide, count, &size)) {
             break;
         }
-        SIZE size = {0};
-        GetTextExtentPoint32W(dc, name, lstrlenW(name), &size);
-        width = max(width, size.cx);
-        free(name);
+        if (clip && x + width < clip->right && x + width + size.cx > clip->left) {
+            ExtTextOutW(dc, x + width, y, ETO_CLIPPED, clip, wide, (UINT)count, NULL);
+        }
+        width += size.cx;
+        text += n;
+        length -= n;
     }
-    SelectObject(dc, old);
-    ReleaseDC(list, dc);
-    SendMessageW(list, LB_SETHORIZONTALEXTENT, (WPARAM)width + 8, 0);
-    SendMessageW(list, LB_SETCURSEL, v->selected, 0);
+    return width;
 }
 
-static bool read_name(ui *u, char *name) {
-    wchar_t wide[PATH_BYTES];
-    return GetWindowTextW(item(u, NAME_FIELD), wide, PATH_BYTES) > 0 &&
-           WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1,
-                               name, PATH_BYTES, NULL, NULL) > 0;
+static int measure(void *context, const char *text, size_t length) {
+    ui *u = context;
+    return MulDiv(run(u->canvas, text, length, 0, 0, NULL), 96, u->dpi);
 }
 
-static void destination(ui *u) {
-    char name[PATH_BYTES], path[PATH_BYTES];
-    bool entered = GetWindowTextLengthW(item(u, NAME_FIELD)) > 0;
-    bool valid = read_name(u, name) && launcher_destination(u->app, name, path);
-    set_text(u, PREVIEW, valid ? path : entered ? "Enter a valid project folder name." : "");
-    EnableWindow(item(u, BUTTON + CREATE), valid && !launcher_read(u->app)->busy);
+static int line_height(void *context) {
+    return ((ui *)context)->height;
 }
 
-static void update(ui *u, bool reload) {
-    const launcher_view *v = launcher_read(u->app);
-    if (reload) {
-        set_text(u, FOLDER, v->root);
-        projects(u, v);
-    }
-    set_text(u, SELECTED_PATH, v->path);
-    set_text(u, STATUS, v->status);
-    set_text(u, LOG, v->log);
-    SendMessageW(item(u, LOG), EM_SETSEL, (WPARAM)-1, -1);
-    SendMessageW(item(u, LOG), EM_LINESCROLL, 0, SendMessageW(item(u, LOG), EM_GETLINECOUNT, 0, 0));
-    EnableWindow(item(u, LIST), !v->busy);
-    EnableWindow(item(u, BUTTON + CHOOSE), !v->busy);
-    EnableWindow(item(u, BUTTON + EXISTING), !v->busy);
-    EnableWindow(item(u, BUTTON + OPEN), !v->busy && v->selected != SIZE_MAX);
-    EnableWindow(item(u, BUTTON + TRASH), !v->busy && v->can_delete);
-    EnableWindow(item(u, BUTTON + RETRY), !v->busy && v->retry);
-    EnableWindow(item(u, NAME_FIELD), !v->busy && v->root[0]);
-    destination(u);
+static void draw_text(void *context, const char *text, size_t length, int x, int y,
+                      uint32_t color, ui_rect area) {
+    ui *u = context;
+    RECT clip = bounds(u, area);
+    SetTextColor(u->canvas, rgb(color));
+    run(u->canvas, text, length, pixels(u, x), pixels(u, y), &clip);
 }
 
-static void perform(ui *u, action command) {
-    char name[PATH_BYTES];
-    if (u->modal || launcher_read(u->app)->busy || (command == CREATE && !read_name(u, name))) {
+static void paint(ui *u, HDC dc) {
+    RECT client;
+    if (u->screen.dispatching || !GetClientRect(u->window, &client) || IsRectEmpty(&client)) {
         return;
     }
-    // Native dialogs pump messages too. Freeze selection through confirmation.
-    u->modal = true;
-    launcher_action(u->app, command, command == CREATE ? name : NULL);
-    if (command == CHOOSE || command == CREATE) {
-        SetWindowTextW(item(u, NAME_FIELD), L"");
+    if (client.right != u->size.cx || client.bottom != u->size.cy) {
+        HBITMAP bitmap = CreateCompatibleBitmap(dc, client.right, client.bottom);
+        if (!bitmap || !SelectObject(u->canvas, bitmap)) {
+            DeleteObject(bitmap);
+            return;
+        }
+        DeleteObject(u->bitmap);
+        u->bitmap = bitmap;
+        u->size = (SIZE){client.right, client.bottom};
     }
-    update(u, true);
-    u->modal = false;
+    launcher_screen_paint(&u->screen, (ui_painter){u, fill, draw_text});
+    BitBlt(dc, 0, 0, client.right, client.bottom, u->canvas, 0, 0, SRCCOPY);
+}
+
+static void resize(ui *u);
+
+static void send_event(ui *u, launcher_event e) {
+    launcher_result result = launcher_screen_event(&u->screen, e);
+    if (result.quit) {
+        PostQuitMessage(0);
+    } else if (result.hide) {
+        ShowWindow(u->window, SW_HIDE);
+    } else if (u->pending_size && !u->screen.dispatching) {
+        resize(u);
+    } else if (result.redraw) {
+        InvalidateRect(u->window, NULL, FALSE);
+    }
+}
+
+static void resize(ui *u) {
+    // Native dialogs run a nested message loop. Replay the final size on return.
+    u->pending_size = u->screen.dispatching;
+    if (u->pending_size) {
+        return;
+    }
+    RECT client = {0};
+    if (!IsIconic(u->window)) {
+        GetClientRect(u->window, &client);
+    }
+    send_event(u, (launcher_event){.kind = SCREEN_RESIZE,
+               .width = coordinate(u, client.right - 1) + 1,
+               .height = coordinate(u, client.bottom - 1) + 1});
+}
+
+static void commit(ui *u, const wchar_t *text, int length) {
+    char utf8[PATH_BYTES];
+    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, length,
+                                utf8, sizeof utf8, NULL, NULL);
+    if (n) {
+        send_event(u, (launcher_event){.kind = SCREEN_TEXT, .text = utf8, .length = (size_t)n});
+    }
+}
+
+static void paste(ui *u) {
+    u->high = 0;
+    if (!launcher_screen_accepts_text(&u->screen) || !OpenClipboard(u->window)) {
+        return;
+    }
+    HANDLE data = GetClipboardData(CF_UNICODETEXT);
+    const wchar_t *text = data ? GlobalLock(data) : NULL;
+    if (text) {
+        const size_t count = GlobalSize(data) / sizeof *text;
+        const wchar_t *end = wmemchr(text, 0, min(count, PATH_BYTES));
+        if (end) {
+            commit(u, text, (int)(end - text));
+        }
+        GlobalUnlock(data);
+    }
+    CloseClipboard();
+}
+
+static ui_key key(WPARAM code) {
+    switch (code) {
+    case VK_TAB: return UI_KEY_TAB;
+    case VK_RETURN: return UI_KEY_ENTER;
+    case VK_SPACE: return UI_KEY_SPACE;
+    case VK_LEFT: return UI_KEY_LEFT;
+    case VK_RIGHT: return UI_KEY_RIGHT;
+    case VK_UP: return UI_KEY_UP;
+    case VK_DOWN: return UI_KEY_DOWN;
+    case VK_HOME: return UI_KEY_HOME;
+    case VK_END: return UI_KEY_END;
+    case VK_PRIOR: return UI_KEY_PAGE_UP;
+    case VK_NEXT: return UI_KEY_PAGE_DOWN;
+    case VK_BACK: return UI_KEY_BACKSPACE;
+    case VK_DELETE: return UI_KEY_DELETE;
+    case 'A': return UI_KEY_A;
+    default: return UI_KEY_NONE;
+    }
 }
 
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l) {
     ui *u = (ui *)GetWindowLongPtrW(window, GWLP_USERDATA);
-    if (!u || !u->app) {
+    if (!u) {
         return DefWindowProcW(window, message, w, l);
     }
     switch (message) {
-    case WM_GETMINMAXINFO:
-        ((MINMAXINFO *)l)->ptMinTrackSize = (POINT){pixels(u, 650), pixels(u, 530)};
+    case WM_GETMINMAXINFO: {
+        RECT r = {0, 0, pixels(u, SCREEN_MIN_WIDTH), pixels(u, SCREEN_MIN_HEIGHT)};
+        AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, u->dpi);
+        ((MINMAXINFO *)l)->ptMinTrackSize = (POINT){r.right - r.left, r.bottom - r.top};
+        return 0;
+    }
+    case WM_DPICHANGED: {
+        u->dpi = HIWORD(w);
+        set_font(u);
+        const RECT *r = (const RECT *)l;
+        SetWindowPos(window, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+        resize(u);
+        return 0;
+    }
+    case WM_SETTINGCHANGE:
+    case WM_FONTCHANGE:
+        if (set_font(u)) {
+            resize(u);
+        }
         return 0;
     case WM_SIZE:
-        if (w != SIZE_MINIMIZED) {
-            layout(u);
+        resize(u);
+        return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        paint(u, BeginPaint(window, &ps));
+        EndPaint(window, &ps);
+        return 0;
+    }
+    case WM_PRINTCLIENT:
+        paint(u, (HDC)w);
+        return 0;
+    case WM_SETFOCUS:
+        send_event(u, (launcher_event){.kind = SCREEN_FOCUS});
+        return 0;
+    case WM_KILLFOCUS:
+        u->high = 0;
+        send_event(u, (launcher_event){.kind = SCREEN_BLUR});
+        if (GetCapture() == window) {
+            ReleaseCapture();
         }
         return 0;
-    case WM_ACTIVATE:
-        if (LOWORD(w) != WA_INACTIVE && !u->closing) {
-            perform(u, REFRESH);
+    case WM_CAPTURECHANGED:
+        if (u->pressed) {
+            u->pressed = false;
+            send_event(u, (launcher_event){.kind = SCREEN_UP, .x = -1, .y = -1});
         }
-        break;
-    case WM_COMMAND: {
-        int id = LOWORD(w);
-        if (u->modal || launcher_read(u->app)->busy) {
-            return 0;
+        return 0;
+    case WM_MOUSELEAVE:
+        if (!u->pressed) {
+            send_event(u, (launcher_event){.kind = SCREEN_MOVE, .x = -1, .y = -1});
         }
-        if (id == NAME_FIELD && HIWORD(w) == EN_CHANGE) {
-            destination(u);
-        } else if (id == LIST && HIWORD(w) == LBN_SELCHANGE) {
-            launcher_select(u->app, (size_t)SendMessageW(item(u, LIST), LB_GETCURSEL, 0, 0));
-            update(u, false);
-        } else if (id >= BUTTON && id < BUTTON + REFRESH && HIWORD(w) == BN_CLICKED) {
-            perform(u, (action)(id - BUTTON));
+        return 0;
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEHWHEEL: {
+        POINT pt = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        launcher_event e = {.kind = SCREEN_MOVE, .shift = (w & MK_SHIFT) != 0,
+                            .ctrl = (w & MK_CONTROL) != 0};
+        if (message == WM_LBUTTONDOWN) {
+            SetFocus(window);
+            SetCapture(window);
+            u->pressed = true;
+            e.kind = SCREEN_DOWN;
+        } else if (message == WM_LBUTTONUP) {
+            u->pressed = false;
+            if (GetCapture() == window) {
+                ReleaseCapture();
+            }
+            e.kind = SCREEN_UP;
+        } else if (message == WM_MOUSEMOVE) {
+            TRACKMOUSEEVENT tracking = {sizeof tracking, TME_LEAVE, window, 0};
+            TrackMouseEvent(&tracking);
+        } else {
+            ScreenToClient(window, &pt);
+            e.kind = SCREEN_WHEEL;
+            int delta = SCREEN_WHEEL_LINES * GET_WHEEL_DELTA_WPARAM(w);
+            if (message == WM_MOUSEWHEEL) {
+                u->wheel_y -= delta;
+            } else {
+                u->wheel_x += delta;
+            }
+            e.dx = u->wheel_x / WHEEL_DELTA;
+            e.dy = u->wheel_y / WHEEL_DELTA;
+            u->wheel_x %= WHEEL_DELTA;
+            u->wheel_y %= WHEEL_DELTA;
+        }
+        e.x = coordinate(u, pt.x);
+        e.y = coordinate(u, pt.y);
+        send_event(u, e);
+        return 0;
+    }
+    case WM_KEYDOWN: {
+        const bool shift = GetKeyState(VK_SHIFT) < 0;
+        const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0;
+        const ui_key code = key(w);
+        if ((ctrl && w == 'V') || (shift && w == VK_INSERT)) {
+            paste(u);
+        } else if (code != UI_KEY_NONE) {
+            send_event(u, (launcher_event){.kind = SCREEN_KEY, .key = code, .ctrl = ctrl,
+                       .shift = shift, .repeat = (l & (1L << 30)) != 0});
+        } else {
+            break;
+        }
+        return 0;
+    }
+    case WM_PASTE:
+        paste(u);
+        return 0;
+    case WM_CHAR: {
+        // DefWindowProcW also delivers IME results here, one UTF-16 unit at a time.
+        const wchar_t units[] = {u->high, (wchar_t)w};
+        u->high = 0;
+        if (IS_HIGH_SURROGATE(w)) {
+            u->high = (wchar_t)w;
+        } else if (IS_LOW_SURROGATE(w) && units[0]) {
+            commit(u, units, 2);
+        } else if (w >= 32 && w != 127 && !IS_LOW_SURROGATE(w)) {
+            commit(u, units + 1, 1);
         }
         return 0;
     }
     case WM_TIMER:
-        if (!u->modal && launcher_read(u->app)->busy && launcher_tick(u->app)) {
-            bool done = !launcher_read(u->app)->busy;
-            if (done && u->closing) {
-                DestroyWindow(window);
-            } else {
-                update(u, done);
-            }
+        if (w == 1) {
+            send_event(u, (launcher_event){.kind = SCREEN_TIMER});
         }
         return 0;
     case WM_CLOSE:
-        if (!u->modal) {
-            if (launcher_read(u->app)->busy) {
-                u->closing = true;
-                ShowWindow(window, SW_HIDE);
-            } else {
-                DestroyWindow(window);
-            }
-        }
-        return 0;
-    case WM_DESTROY:
-        PostQuitMessage(0);
+        send_event(u, (launcher_event){.kind = SCREEN_CLOSE});
         return 0;
     }
     return DefWindowProcW(window, message, w, l);
@@ -297,48 +385,51 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR args, int show) {
     (void)previous;
     (void)args;
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
         return EXIT_FAILURE;
     }
     WNDCLASSW cls = {
         .lpfnWndProc = window_proc, .hInstance = instance,
-        .hCursor = LoadCursorW(NULL, IDC_ARROW), .hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1),
-        .lpszClassName = L"OliviaLauncher",
+        .hCursor = LoadCursorW(NULL, IDC_ARROW), .lpszClassName = L"OliviaLauncher",
     };
-    ui u = {.dpi = (int)GetDpiForSystem()};
-    if (RegisterClassW(&cls)) {
-        u.window = CreateWindowExW(0, cls.lpszClassName, L"Olivia Launcher",
-            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
-            pixels(&u, 840), pixels(&u, 640), NULL, NULL, instance, NULL);
+    static ui u;
+    u.dpi = (int)GetDpiForSystem();
+    RECT r = {0, 0, pixels(&u, SCREEN_WIDTH), pixels(&u, SCREEN_HEIGHT)};
+    if (RegisterClassW(&cls) && AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, u.dpi)) {
+        u.window = CreateWindowExW(0, cls.lpszClassName, L"Olivia Launcher", WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
+            NULL, NULL, instance, NULL);
     }
     int result = EXIT_FAILURE;
-    if (u.window && controls(&u) && SetTimer(u.window, 1, 75, NULL) &&
-        (u.app = launcher_start(u.window))) {
+    launcher *app = u.window ? launcher_start(u.window) : NULL;
+    u.dpi = (int)GetDpiForWindow(u.window);
+    u.canvas = CreateCompatibleDC(NULL);
+    if (app && u.canvas && set_font(&u) &&
+        launcher_screen_init(&u.screen, app, (ui_metrics){&u, measure, line_height}) &&
+        SetTimer(u.window, 1, SCREEN_TIMER_MS, NULL)) {
+        SetBkMode(u.canvas, TRANSPARENT);
         SetWindowLongPtrW(u.window, GWLP_USERDATA, (LONG_PTR)&u);
-        update(&u, true);
+        resize(&u);
         ShowWindow(u.window, show);
-        SetFocus(item(&u, launcher_read(u.app)->root[0] ? LIST : BUTTON + CHOOSE));
         MSG msg;
         while (GetMessageW(&msg, NULL, 0, 0) > 0) {
-            if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
-                (msg.hwnd == item(&u, LIST) || msg.hwnd == item(&u, NAME_FIELD))) {
-                int id = msg.hwnd == item(&u, LIST) ? BUTTON + OPEN : BUTTON + CREATE;
-                if (IsWindowEnabled(item(&u, id))) {
-                    SendMessageW(item(&u, id), BM_CLICK, 0, 0);
-                }
-            } else if (!IsDialogMessageW(u.window, &msg)) {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
-        launcher_stop(u.app);
+        KillTimer(u.window, 1);
+        SetWindowLongPtrW(u.window, GWLP_USERDATA, 0);
         result = EXIT_SUCCESS;
     } else {
         MessageBoxW(u.window, L"Cannot initialize the launcher. Check your local settings and cache folders.",
                     L"Olivia Launcher", MB_ICONERROR);
-        DestroyWindow(u.window);
     }
+    if (app) {
+        launcher_stop(app);
+    }
+    DestroyWindow(u.window);
+    DeleteDC(u.canvas);
+    DeleteObject(u.bitmap);
     DeleteObject(u.font);
     CoUninitialize();
     return result;

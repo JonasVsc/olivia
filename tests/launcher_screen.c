@@ -177,6 +177,7 @@ static void select_all(void) {
 
 static void names(void) {
     click(SCREEN_NAME);
+    check(launcher_screen_accepts_text(&screen), "focused name accepts clipboard text");
     type("Meu Jogo");
     paint(game);
     key(UI_KEY_ENTER);
@@ -231,6 +232,7 @@ static void names(void) {
     char dest[PATH_BYTES];
     path(dest, root, "Ação");
     send_event((launcher_event){.kind = SCREEN_BLUR});
+    check(!launcher_screen_accepts_text(&screen), "blur cancels clipboard input");
     resize(0, 0);
     resize(460, 560);
     send_event((launcher_event){.kind = SCREEN_FOCUS});
@@ -310,6 +312,7 @@ static void projects(void) {
     }
     start();
     check(focused(SCREEN_LIST) && launcher_read(app)->count == 150, "restore root and focus list");
+    check(!launcher_screen_accepts_text(&screen), "list never requests clipboard text");
     key(UI_KEY_ENTER);
     check(!commands && prompts == 4, "no selection ignores enter");
     wheel(SCREEN_LIST, 0, 130);
@@ -403,6 +406,7 @@ static void jobs(void) {
     fail_step = 2;
     key(UI_KEY_ENTER);
     check(launcher_read(app)->busy && commands == 1 && !strcmp(source, game), "configure selection");
+    check(!launcher_screen_accepts_text(&screen), "no deferred clipboard input during a job");
     click(SCREEN_OPEN);
     click(SCREEN_LIST);
     click(SCREEN_NAME);

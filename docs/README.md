@@ -10,8 +10,8 @@ The viewer also has a
 You can [update Olivia Editor with Ctrl+S in Blender](#reload-a-blender-edit-during-play).
 To move a mesh and keep its position across sessions,
 [edit and save a scene](#edit-and-save-a-scene).
-The inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
-use the same C23 controls.
+The launcher, inspector and optional [camera HUD](#edit-a-game-screen-in-c23)
+share the Olivia UI core.
 You can also [preview the saved scene in Blender](#preview-olivia-in-blender)
 with the game's camera, materials and lighting.
 Both games use **WASD** or the
@@ -397,16 +397,17 @@ ctest --test-dir build/013-ninja --output-on-failure --no-tests=error
 .\build\013-ninja\olivia_launcher.exe
 ```
 
-On Linux, add `pkg-config`, GTK 3.24 development files and a running
-`xdg-desktop-portal` with a FileChooser v3 or newer backend to the
-[Linux setup](#build-and-test-on-linux). Use the same CMake and CTest
-commands in a Linux checkout and start `./build/013-ninja/olivia_launcher`.
+On Linux, add `pkg-config` and the GTK 3.24, Cairo and Pango development
+files to the [Linux setup](#build-and-test-on-linux). Run
+`xdg-desktop-portal` with a FileChooser v3 or newer backend.
+Use the same CMake and CTest commands in a Linux checkout and start
+`./build/013-ninja/olivia_launcher`.
 The Linux launcher has been cross-compiled only.
 
 Expect three passing tests, `olivia_game`, `olivia_launcher` and
-`olivia_launcher_screen`. The executable still uses its Windows or GTK
-form. To try project management, use a local folder where you can create
-a test game.
+`olivia_launcher_screen`. Both desktop launchers use the
+[same C23 screen](../src/launcher/screen.c). Try it in a local folder
+where you can create a test game.
 
 1. Click **Choose projects folder…** and select the folder in the system
    dialog. Canceling keeps the current folder and selection. If the
@@ -446,6 +447,19 @@ project. Move that directory aside and reopen the project.
 See the [launcher contract](specification.md#project-launcher) for directory
 identity, trust and path limits.
 
+### Navigate the launcher by keyboard
+
+Use **Tab** and **Shift+Tab** to move the blue focus highlight.
+In **New project**, type `Ação` or paste a name with **Ctrl+V**.
+Check **Destination** and press **Enter** to create the game. In the list,
+use the arrow keys or **Page Down** to select a game. The selected row
+turns green. Press **Enter** to open it.
+
+Focus a long path and press **End** to see the final folder name.
+In the log, use **Page Up** to read earlier output while a build runs,
+**Shift** with the wheel to scroll sideways and **Ctrl+End** to follow
+new output again.
+
 ### Test the Olivia UI launcher screen without a window
 
 After the build above, run this command from the repository root.
@@ -461,6 +475,16 @@ and checks the recorded drawing commands and build output. The
 [test substitutes](../tests/launcher_fixture.c) handle dialogs, trash and
 subprocesses. See the [screen contract](specification.md#launcher-screen)
 for focus, editing and scrolling behavior.
+
+### Test the Windows launcher executable
+
+Run this separate test in PowerShell 7 from the repository root.
+It sends keys and UTF-16 text to a hidden window with isolated settings.
+Expect a passing message and the location of a new project under `build/`.
+
+```powershell
+./tests/launcher_window.ps1 -Binary ./build/013-ninja/olivia_launcher.exe
+```
 
 ## Open an independent game in the editor
 

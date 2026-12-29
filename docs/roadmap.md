@@ -5,7 +5,7 @@ Blender, and developers edit and play a game without restarting the editor
 after each code change. Keep compilation, loading and frame times low as
 each capability lands.
 
-Tasks 004 through 014 are complete.
+Tasks 004 through 015 are complete.
 See the [specification](specification.md)
 for current behavior and the [task log](tasks/README.md) for verified results.
 
@@ -24,7 +24,7 @@ for current behavior and the [task log](tasks/README.md) for verified results.
 | [012](tasks/012.md) | Shared C23 GUI for the editor and games | Use the inspector, then [edit the game's HUD](README.md#edit-a-game-screen-in-c23) during **Play**. Verify the same controls on desktop and web. |
 | [013](tasks/013.md) | Olivia Launcher | [Choose a projects folder](README.md#manage-games-in-olivia-launcher) with the native picker, create a game, reopen it in the editor and restore it from the system trash. |
 | [014](tasks/014.md) | Shared C23 launcher screen | [Run the screen test without a window](README.md#test-the-olivia-ui-launcher-screen-without-a-window) to create `Ação`, navigate 150 projects and scroll build output through Olivia UI. |
-| [015](plans/015.md) | Planned desktop integration | Use the same Olivia UI screen in the Windows and Linux launcher executables. |
+| [015](tasks/015.md) | Windows and Linux launchers with Olivia UI | [Create a game by keyboard](README.md#navigate-the-launcher-by-keyboard), scroll to the end of its path and open it in the editor from the shared C23 screen. |
 
 ## Keep projects independent
 
